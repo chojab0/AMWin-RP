@@ -334,5 +334,17 @@ namespace AMWin_RichPresence.Properties {
                 this["DiscordClientPreference"] = value;
             }
         }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("0")]
+        public double LyricSyncOffset {
+            get {
+                return ((double)(this["LyricSyncOffset"]));
+            }
+            set {
+                this["LyricSyncOffset"] = value;
+            }
+        }
     }
 }

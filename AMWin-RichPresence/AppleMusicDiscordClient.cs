@@ -8,7 +8,7 @@ using Localisation = AMWin_RichPresence.Properties.Localisation;
 
 internal class AppleMusicDiscordClient {
     public enum RPStatusDisplayOptions {
-        Artist = 0, AppleMusic = 1, SongName = 2
+        Artist = 0, AppleMusic = 1, SongName = 2, Lyrics = 3
      }
 
     public static RPStatusDisplayOptions StatusDisplayOptionFromIndex(int i) {
@@ -80,8 +80,24 @@ internal class AppleMusicDiscordClient {
             songArtist += "\u0000";
         }
 
+        if (ASCIIEncoding.Unicode.GetByteCount(songArtist) > 128) {
+            // TODO fix this to account for multibyte unicode characters
+            songArtist = songArtist.Substring(0, 60) + "...";
+        }
+        // update lyrics
+        if (AMWin_RichPresence.Properties.Settings.Default.EnableSyncLyrics && amInfo.SyncedLyrics != null) {
+            var currentTime = amInfo.CurrentTime != null ? TimeSpan.FromSeconds((int)amInfo.CurrentTime) : (DateTime.UtcNow - (amInfo.PlaybackStart ?? DateTime.UtcNow));
+            // positive offset looks up the lyric line ahead of the playback position so that line is shown earlier
+            var syncOffset = Math.Clamp(AMWin_RichPresence.Properties.Settings.Default.LyricSyncOffset, Constants.MinLyricSyncOffset, Constants.MaxLyricSyncOffset);
+            currentTime += TimeSpan.FromSeconds(syncOffset);
+            songLyrics = LRCLibClient.GetCurrentLyric(amInfo.SyncedLyrics, currentTime);
+        } else {
+            songLyrics = null;
+        }
+
         // pick the subtitle format to show
         var statusDisplay = StatusDisplayType.Details;
+        var statusState = songArtist;
         switch (statusDisplayOptions) {
             case RPStatusDisplayOptions.Artist:
                 statusDisplay = StatusDisplayType.State;
@@ -92,24 +108,23 @@ internal class AppleMusicDiscordClient {
             case RPStatusDisplayOptions.SongName:
                 statusDisplay = StatusDisplayType.Details;
                 break;
-        }
-
-        if (ASCIIEncoding.Unicode.GetByteCount(songArtist) > 128) {
-            // TODO fix this to account for multibyte unicode characters
-            songArtist = songArtist.Substring(0, 60) + "...";
-        }
-        // update lyrics
-        if (AMWin_RichPresence.Properties.Settings.Default.EnableSyncLyrics && amInfo.SyncedLyrics != null) {
-            var currentTime = amInfo.CurrentTime != null ? TimeSpan.FromSeconds((int)amInfo.CurrentTime) : (DateTime.UtcNow - (amInfo.PlaybackStart ?? DateTime.UtcNow));
-            songLyrics = LRCLibClient.GetCurrentLyric(amInfo.SyncedLyrics, currentTime);
-        } else {
-            songLyrics = null;
+            case RPStatusDisplayOptions.Lyrics:
+                // Discord shows the field picked by StatusDisplayType as the status line ("Listening to <field>").
+                // Put the current lyric line in State so it becomes the status line, with the song name in Details below it.
+                // Without a lyric line to show (lyrics off, no synced lyrics, or an instrumental break) fall back to the song name.
+                if (!string.IsNullOrWhiteSpace(songLyrics)) {
+                    statusDisplay = StatusDisplayType.State;
+                    statusState = TrimString(songLyrics);
+                } else {
+                    statusDisplay = StatusDisplayType.Details;
+                }
+                break;
         }
 
         try {
             var rp = new RichPresence() {
                 Details = songName,
-                State = songArtist,
+                State = statusState,
                 Assets = new Assets() {
                     LargeImageKey = (showBigImage ? amInfo.CoverArtUrl : null) ?? Constants.DiscordAppleMusicImageKey ?? "",
                     LargeImageText = songLyrics ?? (showAlbumTitle ? songAlbum : ""),

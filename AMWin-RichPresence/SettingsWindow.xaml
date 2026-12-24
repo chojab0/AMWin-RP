@@ -185,8 +185,12 @@
                                         <ComboBoxItem Content="{x:Static properties:Localisation.Settings_Discord_UserStatusDisplay_Artist}"/>
                                         <ComboBoxItem Content="{x:Static properties:Localisation.Settings_Discord_UserStatusDisplay_AppleMusic}"/>
                                         <ComboBoxItem Content="{x:Static properties:Localisation.Settings_Discord_UserStatusDisplay_SongName}"/>
+                                        <ComboBoxItem Content="{x:Static properties:Localisation.Settings_Discord_UserStatusDisplay_Lyrics}"/>
                                     </ComboBox>
                                 </StackPanel>
+                                <TextBlock
+                                    Margin="10 0 0 10" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
+                                    Text="{x:Static properties:Localisation.Settings_Discord_UserStatusDisplay_Description}"/>
 
                                 <StackPanel Orientation="Horizontal" Margin="10 7 0 2">
                                     <TextBlock
@@ -239,6 +243,28 @@
                                         <TextBlock 
                                             Margin="40 0 0 10" FontSize="12"  VerticalAlignment="Center" TextWrapping="Wrap"
                                             Text="{x:Static properties:Localisation.Settings_Discord_Lyrics_ShowDuringBreak_Description}"/>
+
+                                        <StackPanel Orientation="Horizontal" Margin="0 2 0 0"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableSyncLyrics}">
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                Text="{x:Static properties:Localisation.Settings_Discord_Lyrics_SyncOffset}"/>
+                                            <Slider
+                                                x:Name="Slider_LyricSyncOffset"
+                                                Width="220" Margin="10 0 0 0" VerticalAlignment="Center"
+                                                Minimum="-5" Maximum="5" SmallChange="0.5" LargeChange="0.5"
+                                                TickFrequency="0.5" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
+                                                AutoToolTipPlacement="TopLeft" AutoToolTipPrecision="1"
+                                                Value="{Binding Source={x:Static properties:Settings.Default}, Path=LyricSyncOffset, Mode=TwoWay}"
+                                                ValueChanged="Slider_LyricSyncOffset_ValueChanged"/>
+                                            <TextBlock
+                                                x:Name="TextBlock_LyricSyncOffsetValue"
+                                                Width="64" Margin="10 0 0 0" VerticalAlignment="Center" TextAlignment="Right"/>
+                                        </StackPanel>
+                                        <TextBlock
+                                            Margin="0 0 0 10" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableSyncLyrics}"
+                                            Text="{x:Static properties:Localisation.Settings_Discord_Lyrics_SyncOffset_Description}"/>
 
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0 12 0 0">
                                             <Button 

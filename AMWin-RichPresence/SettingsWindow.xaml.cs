@@ -1,6 +1,7 @@
 using Meziantou.Framework.Win32;
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -21,6 +22,7 @@ namespace AMWin_RichPresence {
     public partial class SettingsWindow : FluentWindow {
         private bool isLanguageSelectorInitialized;
         private bool isDiscordClientSelectorInitialized;
+        private bool isLyricSyncOffsetSliderInitialized;
 
         private bool amRegionValid {
             get { return Constants.ValidAppleMusicRegions.Contains(AppleMusicRegion.Text.ToLower()); }
@@ -40,6 +42,8 @@ namespace AMWin_RichPresence {
             Image_GitHub.Source = new BitmapImage(new Uri(imagePath, UriKind.Relative));
             AppleMusicRegion.Text = Properties.Settings.Default.AppleMusicRegion.ToUpper();
             LastfmPassword.Password = GetLastFMPassword();
+            UpdateLyricSyncOffsetLabel(Slider_LyricSyncOffset.Value);
+            isLyricSyncOffsetSliderInitialized = true;
         }
 
         private void CheckBox_RunOnStartup_Click(object sender, RoutedEventArgs e) {
@@ -204,6 +208,23 @@ namespace AMWin_RichPresence {
 
         private void CheckBox_ExtendLyricsLine_Click(object sender, RoutedEventArgs e) {
             SaveSettings();
+        }
+
+        private void Slider_LyricSyncOffset_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e) {
+            UpdateLyricSyncOffsetLabel(e.NewValue);
+            if (!isLyricSyncOffsetSliderInitialized) {
+                return;
+            }
+            Properties.Settings.Default.LyricSyncOffset = e.NewValue;
+            SaveSettings();
+        }
+
+        private void UpdateLyricSyncOffsetLabel(double offset) {
+            if (TextBlock_LyricSyncOffsetValue == null) {
+                return;
+            }
+            var sign = offset > 0 ? "+" : "";
+            TextBlock_LyricSyncOffsetValue.Text = $"{sign}{offset.ToString("0.0", CultureInfo.InvariantCulture)} {Localisation.Settings_TimeUnitSeconds}";
         }
 
         private void Button_OpenLyricCache_Click(object sender, RoutedEventArgs e) {

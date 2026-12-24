@@ -39,6 +39,8 @@ namespace AMWin_RichPresence {
         public static string GithubReleasesUrl              = "https://github.com/PKBeam/AMWin-RP/releases";
         public static string GithubRepoUrl                  = "https://github.com/PKBeam/AMWin-RP/";
         public static string DefaultAppleMusicRegion        = "US";
+        public const double MinLyricSyncOffset              = -5.0; // seconds
+        public const double MaxLyricSyncOffset              = 5.0; // seconds
         public static string WindowsStartupFolder => Environment.GetFolderPath(Environment.SpecialFolder.Startup);
         public static string WindowsAppDataFolder => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         public static string AppDataFolder => Path.Combine(WindowsAppDataFolder, ApplicationStylisedName);

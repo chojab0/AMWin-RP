@@ -321,6 +321,24 @@ namespace AMWin_RichPresence.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Lyric sync offset.
+        /// </summary>
+        public static string Settings_Discord_Lyrics_SyncOffset {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Lyrics_SyncOffset", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Advance or delay the synced lyrics. Positive values show lyrics earlier (e.g. +1.5 to compensate for a delay in Discord Rich Presence), negative values show them later. Range: -5.0 to +5.0 seconds, step 0.5..
+        /// </summary>
+        public static string Settings_Discord_Lyrics_SyncOffset_Description {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Lyrics_SyncOffset_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Discord Rich Presence.
         /// </summary>
         public static string Settings_Discord_SectionTitle {
@@ -416,6 +434,24 @@ namespace AMWin_RichPresence.Properties {
         public static string Settings_Discord_UserStatusDisplay_Artist {
             get {
                 return ResourceManager.GetString("Settings_Discord_UserStatusDisplay_Artist", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to What the Discord status line ("Listening to ...") shows. "Current lyric" shows the current synced lyric line as the status; when synced lyrics are off, the song has no synced lyrics, or no lyric line is showing right now, it falls back to the song name..
+        /// </summary>
+        public static string Settings_Discord_UserStatusDisplay_Description {
+            get {
+                return ResourceManager.GetString("Settings_Discord_UserStatusDisplay_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Current lyric.
+        /// </summary>
+        public static string Settings_Discord_UserStatusDisplay_Lyrics {
+            get {
+                return ResourceManager.GetString("Settings_Discord_UserStatusDisplay_Lyrics", resourceCulture);
             }
         }
         

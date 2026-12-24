@@ -391,4 +391,16 @@
   <data name="Settings_Scrobbling_SectionTitleShort" xml:space="preserve">
     <value>Scrobbling</value>
   </data>
+  <data name="Settings_Discord_Lyrics_SyncOffset" xml:space="preserve">
+    <value>Lyric sync offset</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_SyncOffset_Description" xml:space="preserve">
+    <value>Advance or delay the synced lyrics. Positive values show lyrics earlier (e.g. +1.5 to compensate for a delay in Discord Rich Presence), negative values show them later. Range: -5.0 to +5.0 seconds, step 0.5.</value>
+  </data>
+  <data name="Settings_Discord_UserStatusDisplay_Lyrics" xml:space="preserve">
+    <value>Current lyric</value>
+  </data>
+  <data name="Settings_Discord_UserStatusDisplay_Description" xml:space="preserve">
+    <value>What the Discord status line ("Listening to ...") shows. "Current lyric" shows the current synced lyric line as the status; when synced lyrics are off, the song has no synced lyrics, or no lyric line is showing right now, it falls back to the song name.</value>
+  </data>
 </root>
