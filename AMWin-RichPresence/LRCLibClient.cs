@@ -1,5 +1,6 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -13,6 +14,8 @@ namespace AMWin_RichPresence {
     internal class LyricResult {
         public List<LyricLine>? Lyrics { get; set; }
         public int? Duration { get; set; }
+        public string? Source { get; set; }
+        public int CacheVersion { get; set; }
     }
 
     internal class LyricLine {
@@ -20,13 +23,209 @@ namespace AMWin_RichPresence {
         public string Text { get; set; } = string.Empty;
     }
 
+    // Parses LRC text into timed lyric lines.
+    // Handles [mm:ss.xx] (LRCLIB, centiseconds), [mm:ss.xxx] (NetEase, milliseconds), [mm:ss] and
+    // several timestamps on one line. Skips metadata tags ([ar:..], [ti:..], [by:..]), credit lines
+    // ("作词 : ...") and placeholder lines ("暂无歌词", "纯音乐，请欣赏").
+    internal static class LrcParser {
+        private static readonly Regex TimestampRegex = new Regex(@"\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]", RegexOptions.Compiled);
+        private static readonly Regex CreditAsciiRegex = new Regex(
+            @"\b(lyrics?|composed?|composer|arranged?|arranger|produced?|producer|mixed?|mixing|master(?:ed|ing)?|written?|writers?|writting|vocals?|guitars?|bass|drums?|piano|keys?|keyboards?|strings?|recorded?|recording|engineered?|engineer|audio|editor|directed|original|publisher|title|a&r|isrc|op|sp)\b\s*(?:by)?\s*[:：]",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly string[] CreditKeywords = {
+            "作词", "作詞", "作曲", "编曲", "編曲", "词", "詞", "曲", "词曲", "詞曲", "制作", "製作", "监制", "監製", "出品", "发行", "發行", "统筹", "企划", "企劃",
+            "录音", "錄音", "混音", "缩混", "縮混", "母带", "母帶", "和声", "和聲", "合声", "合聲", "和音", "合音", "编写", "編寫", "人声", "人聲", "音频", "音頻",
+            "演唱", "演奏", "配唱", "伴唱", "旁白", "主讲", "主唱", "原唱", "翻唱", "声乐", "聲樂", "合唱", "管乐", "管樂", "弦乐", "弦樂", "打击", "打擊", "打击乐", "打擊樂",
+            "吉他", "贝斯", "貝斯", "贝司", "钢琴", "鋼琴", "键盘", "鍵盤", "琴", "鼓", "萨克斯", "薩克斯", "笛", "号", "號", "提琴", "口琴", "风琴", "風琴", "古筝", "古箏", "琵琶", "二胡",
+            "合成", "效果", "采样", "採樣", "编程", "編程", "导演", "導演", "剪辑", "剪輯", "摄影", "攝影", "设计", "設計", "封面", "造型", "化妆", "化妝", "发型", "髮型",
+            "版权", "版權", "厂牌", "廠牌", "营销", "營銷", "推广", "推廣", "出品人"
+        };
+        private static readonly string[] PlaceholderPhrases = {
+            "暂无歌词", "暫無歌詞", "纯音乐", "純音樂", "请您欣赏", "請您欣賞", "此歌曲为没有填词的", "此歌曲為沒有填詞的"
+        };
+
+        public static List<LyricLine> Parse(string? lrcContent) {
+            var lines = new List<LyricLine>();
+            if (string.IsNullOrEmpty(lrcContent)) return lines;
+
+            var rawLines = lrcContent.TrimStart('\uFEFF').Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var rawLine in rawLines) {
+                var line = rawLine.Trim();
+                if (line.Length == 0) continue;
+
+                var timestamps = new List<Match>();
+                int position = 0;
+                while (position < line.Length) {
+                    var match = TimestampRegex.Match(line, position);
+                    if (!match.Success || match.Index != position) break;
+                    timestamps.Add(match);
+                    position += match.Length;
+                }
+                if (timestamps.Count == 0) continue;
+
+                var text = line.Substring(position).Trim();
+                if (IsCreditLine(text) || IsPlaceholderLyric(text)) continue;
+
+                foreach (var match in timestamps) {
+                    int minutes = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+                    int seconds = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
+                    double fraction = match.Groups[3].Success
+                        ? double.Parse("0." + match.Groups[3].Value, CultureInfo.InvariantCulture)
+                        : 0;
+                    lines.Add(new LyricLine {
+                        Time = TimeSpan.FromMinutes(minutes) + TimeSpan.FromSeconds(seconds + fraction),
+                        Text = text
+                    });
+                }
+            }
+
+            return lines.OrderBy(l => l.Time).ToList();
+        }
+
+        private static bool IsCreditLine(string text) {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            int colonIndex = text.IndexOfAny(new[] { ':', '：' });
+            if (colonIndex <= 0 || colonIndex > 24) return false;
+
+            var prefix = text.Substring(0, colonIndex).Trim();
+            var value = text.Substring(colonIndex + 1).Trim();
+            if (prefix.Length == 0 || value.Length == 0) return false;
+
+            if (CreditAsciiRegex.IsMatch(text.Substring(0, colonIndex + 1))) return true;
+            return CreditKeywords.Any(keyword => prefix.Contains(keyword, StringComparison.Ordinal));
+        }
+
+        private static bool IsPlaceholderLyric(string text) {
+            if (string.IsNullOrEmpty(text)) return false;
+            if (text.Equals("instrumental", StringComparison.OrdinalIgnoreCase)) return true;
+            return PlaceholderPhrases.Any(phrase => text.Contains(phrase, StringComparison.Ordinal));
+        }
+    }
+
+    // Normalized fuzzy matching for lyric search results. Search APIs fall back to album / artist name
+    // matches when the exact track is missing, so a result is only accepted when the track title
+    // (and ideally the artist) actually matches the song that is playing.
+    internal static class LyricMatcher {
+        private static readonly Regex BracketedTextRegex = new Regex(@"\([^)]*\)|\[[^\]]*\]|（[^）]*）|【[^】]*】", RegexOptions.Compiled);
+        private static readonly Regex NonWordRegex = new Regex(@"[^\p{L}\p{N}\s]", RegexOptions.Compiled);
+        private static readonly Regex WhitespaceRegex = new Regex(@"\s+", RegexOptions.Compiled);
+        private static readonly Regex ArtistSeparatorRegex = new Regex(@"\s*(?:,|&|/|;|\bfeat\.?\b|\bft\.?\b|\bwith\b|\band\b)\s*", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        // Live / instrumental / karaoke / cover versions should not be matched against the studio track
+        private static readonly Regex VersionTagRegex = new Regex(
+            @"(?<![a-z])(live|inst|instrumental|karaoke|cover|remix|acoustic|sped\s*up|slowed|nightcore|ver|version|edit|remaster|remastered|demo|mr|arr|tribute|parody|reprise|ost)(?![a-z])" +
+            @"|라이브|반주|커버|리믹스|어쿠스틱|노래방|버전|리마스터|데모|경음악|연주",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        public static string Normalize(string? text, bool stripBrackets = true) {
+            if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+            var normalized = text.Normalize(NormalizationForm.FormKC).ToLowerInvariant();
+            if (stripBrackets) normalized = BracketedTextRegex.Replace(normalized, " ");
+            normalized = NonWordRegex.Replace(normalized, " ");
+            return WhitespaceRegex.Replace(normalized, " ").Trim();
+        }
+
+        public static bool HasVersionTag(string? text) {
+            return !string.IsNullOrEmpty(text) && VersionTagRegex.IsMatch(text);
+        }
+
+        public static bool IsExactTitle(string? title, string? candidateTitle) {
+            var query = Compact(Normalize(title));
+            return query.Length > 0 && query == Compact(Normalize(candidateTitle));
+        }
+
+        public static double TitleSimilarity(string? title, string? candidateTitle, IEnumerable<string?>? aliases = null) {
+            var query = Compact(Normalize(title));
+            if (query.Length == 0) return 0;
+
+            var variants = new List<string?> { candidateTitle };
+            if (aliases != null) variants.AddRange(aliases);
+
+            double best = 0;
+            foreach (var variant in variants) {
+                var candidate = Compact(Normalize(variant));
+                if (candidate.Length == 0) continue;
+                if (candidate == query) return 1.0;
+
+                double similarity = StringSimilarity(query, candidate);
+                if (candidate.Contains(query, StringComparison.Ordinal) || query.Contains(candidate, StringComparison.Ordinal)) {
+                    double lengthRatio = (double)Math.Min(query.Length, candidate.Length) / Math.Max(query.Length, candidate.Length);
+                    if (lengthRatio >= 0.6) similarity = Math.Max(similarity, 0.9);
+                }
+                best = Math.Max(best, similarity);
+            }
+            return best;
+        }
+
+        public static double ArtistSimilarity(string? artist, IEnumerable<string?> candidateArtists) {
+            if (string.IsNullOrWhiteSpace(artist)) return 0;
+
+            var variants = new List<string> { artist };
+            variants.AddRange(ArtistSeparatorRegex.Split(artist).Where(part => !string.IsNullOrWhiteSpace(part)));
+
+            double best = 0;
+            foreach (var variant in variants) {
+                // keep bracket content for artist names, e.g. "JANNABI(잔나비)" also matches "잔나비"
+                var query = Normalize(variant, stripBrackets: false);
+                var queryCompact = Compact(query);
+                if (queryCompact.Length == 0) continue;
+
+                foreach (var candidateArtist in candidateArtists) {
+                    var candidate = Normalize(candidateArtist, stripBrackets: false);
+                    var candidateCompact = Compact(candidate);
+                    if (candidateCompact.Length == 0) continue;
+                    if (candidateCompact == queryCompact) return 1.0;
+
+                    if (candidateCompact.Length >= 2 && queryCompact.Length >= 2 &&
+                        (candidateCompact.Contains(queryCompact, StringComparison.Ordinal) || queryCompact.Contains(candidateCompact, StringComparison.Ordinal))) {
+                        best = Math.Max(best, 0.9);
+                        continue;
+                    }
+
+                    var queryTokens = query.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+                    var candidateTokens = candidate.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+                    if (queryTokens.Count > 0 && candidateTokens.Count > 0) {
+                        best = Math.Max(best, (double)queryTokens.Count(candidateTokens.Contains) / queryTokens.Union(candidateTokens).Count());
+                    }
+                }
+            }
+            return best;
+        }
+
+        private static string Compact(string value) => value.Replace(" ", string.Empty);
+
+        private static double StringSimilarity(string a, string b) {
+            if (a.Length == 0 && b.Length == 0) return 1.0;
+            if (a.Length == 0 || b.Length == 0) return 0.0;
+
+            var previous = new int[b.Length + 1];
+            var current = new int[b.Length + 1];
+            for (int j = 0; j <= b.Length; j++) previous[j] = j;
+
+            for (int i = 1; i <= a.Length; i++) {
+                current[0] = i;
+                for (int j = 1; j <= b.Length; j++) {
+                    int substitutionCost = a[i - 1] == b[j - 1] ? 0 : 1;
+                    current[j] = Math.Min(Math.Min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + substitutionCost);
+                }
+                (previous, current) = (current, previous);
+            }
+
+            return 1.0 - (double)previous[b.Length] / Math.Max(a.Length, b.Length);
+        }
+    }
+
     internal class LRCLibClient {
-        private static readonly Regex LrcRegex = new Regex(@"^\[(?<min>\d+):(?<sec>\d+\.\d+)\](?<text>.*)$", RegexOptions.Compiled);
+        private const int CurrentCacheVersion = 2;
+        private const double DurationToleranceSeconds = 5.0;
+        private const double TitleMatchThreshold = 0.85;
+
         private Logger? logger;
+        private NetEaseLyricsClient netEaseClient;
         private static string CacheFolder => Path.Combine(Constants.AppDataFolder, "LyricCache");
 
         public LRCLibClient(Logger? logger = null) {
             this.logger = logger;
+            this.netEaseClient = new NetEaseLyricsClient(logger);
             if (!Directory.Exists(CacheFolder)) {
                 Directory.CreateDirectory(CacheFolder);
             }
@@ -52,7 +251,17 @@ namespace AMWin_RichPresence {
             string primaryArtist = GetPrimaryArtist(artist);
             if (primaryArtist != artist) {
                 logger?.Log($"[LRCLib] Full artist search failed. Retrying with primary artist: {primaryArtist}");
-                return await SearchAndCacheLyrics(title, primaryArtist, durationSeconds);
+                result = await SearchAndCacheLyrics(title, primaryArtist, durationSeconds);
+                if (result != null) return result;
+            }
+
+            // Fallback: NetEase Cloud Music has much better synced lyric coverage for Korean / indie tracks
+            logger?.Log($"[LRCLib] No synced lyrics found. Falling back to NetEase Cloud Music: {title} - {artist}");
+            var netEaseResult = await netEaseClient.GetSyncedLyrics(title, artist, durationSeconds);
+            if (netEaseResult?.Lyrics != null && netEaseResult.Lyrics.Count > 0) {
+                await SaveCache(title, artist, netEaseResult);
+                logger?.Log($"[NetEase] Using lyrics from NetEase Cloud Music: {title} - {artist} ({netEaseResult.Lyrics.Count} lines)");
+                return netEaseResult;
             }
 
             return null;
@@ -64,18 +273,17 @@ namespace AMWin_RichPresence {
             // Check local cache first
             if (File.Exists(cacheFile)) {
                 try {
-                    logger?.Log($"[LRCLib] Loading lyrics from local cache: {title} - {artist}");
                     var cachedJson = await File.ReadAllTextAsync(cacheFile);
-                    return JsonSerializer.Deserialize<LyricResult>(cachedJson);
-                } catch (Exception ex) {
-                    // Try to handle legacy cache format (List<LyricLine>)
-                    try {
-                        var cachedJson = await File.ReadAllTextAsync(cacheFile);
-                        var lyrics = JsonSerializer.Deserialize<List<LyricLine>>(cachedJson);
-                        return new LyricResult { Lyrics = lyrics };
-                    } catch {
-                        logger?.Log($"[LRCLib] Error reading cache file: {ex.Message}");
+                    var cached = JsonSerializer.Deserialize<LyricResult>(cachedJson);
+                    // Cache files written before results were verified against the track title may hold
+                    // lyrics from another song of the same album, so they are ignored and searched again.
+                    if (cached != null && cached.CacheVersion == CurrentCacheVersion && cached.Lyrics != null && cached.Lyrics.Count > 0) {
+                        logger?.Log($"[LRCLib] Loading lyrics from local cache ({cached.Source ?? "unknown"}): {title} - {artist}");
+                        return cached;
                     }
+                    logger?.Log($"[LRCLib] Ignoring outdated or empty cache file: {title} - {artist}");
+                } catch (Exception ex) {
+                    logger?.Log($"[LRCLib] Error reading cache file: {ex.Message}");
                 }
             }
 
@@ -85,52 +293,117 @@ namespace AMWin_RichPresence {
                 
                 logger?.Log($"[LRCLib] Searching for lyrics: {url}");
                 var response = await Constants.HttpClient.GetStringAsync(url);
-                var results = JsonDocument.Parse(response).RootElement;
+                using var document = JsonDocument.Parse(response);
+                var results = document.RootElement;
 
                 if (results.ValueKind != JsonValueKind.Array || results.GetArrayLength() == 0) {
                     return null;
                 }
 
-                // Look for the best match (syncedLyrics is present and duration matches if provided)
-                foreach (var item in results.EnumerateArray()) {
-                    if (item.TryGetProperty("syncedLyrics", out var syncedLyricsProp) && !string.IsNullOrEmpty(syncedLyricsProp.GetString())) {
-                        
-                        if (durationSeconds != null && item.TryGetProperty("duration", out var durProp)) {
-                            double matchedApiDuration = durProp.GetDouble();
-                            // allow 5 seconds difference
-                            if (Math.Abs(matchedApiDuration - durationSeconds.Value) > 5) {
-                                continue;
-                            }
-                        }
-
-                        var syncedLyrics = syncedLyricsProp.GetString()!;
-                        var parsedLyrics = ParseLrc(syncedLyrics);
-                        int? apiDuration = item.TryGetProperty("duration", out var dProp) ? (int?)dProp.GetDouble() : null;
-
-                        var result = new LyricResult {
-                            Lyrics = parsedLyrics,
-                            Duration = apiDuration
-                        };
-
-                        // Save to cache
-                        if (parsedLyrics != null && parsedLyrics.Count > 0) {
-                            try {
-                                var json = JsonSerializer.Serialize(result);
-                                await File.WriteAllTextAsync(cacheFile, json);
-                                logger?.Log($"[LRCLib] Saved lyrics to local cache: {title} - {artist}");
-                            } catch (Exception ex) {
-                                logger?.Log($"[LRCLib] Error saving cache file: {ex.Message}");
-                            }
-                        }
-
-                        return result;
-                    }
+                var match = PickBestMatch(results, title, artist, durationSeconds);
+                if (match == null) {
+                    logger?.Log($"[LRCLib] No result matched the track: {title} - {artist}");
+                    return null;
                 }
 
-                return null;
+                var parsedLyrics = LrcParser.Parse(match.SyncedLyrics);
+                if (parsedLyrics.Count == 0) {
+                    logger?.Log($"[LRCLib] Matched result had no usable synced lyric lines: {title} - {artist}");
+                    return null;
+                }
+
+                var result = new LyricResult {
+                    Lyrics = parsedLyrics,
+                    Duration = match.Duration,
+                    Source = "LRCLib"
+                };
+
+                await SaveCache(title, artist, result);
+                return result;
             } catch (Exception ex) {
                 logger?.Log($"[LRCLib] Error fetching lyrics: {ex.Message}");
                 return null;
+            }
+        }
+
+        private class LrcLibMatch {
+            public string SyncedLyrics = string.Empty;
+            public int? Duration;
+            public string TrackName = string.Empty;
+            public string ArtistName = string.Empty;
+            public double Score;
+        }
+
+        private LrcLibMatch? PickBestMatch(JsonElement results, string title, string artist, int? durationSeconds) {
+            LrcLibMatch? best = null;
+            int rank = 0;
+
+            foreach (var item in results.EnumerateArray()) {
+                int currentRank = rank++;
+                if (item.ValueKind != JsonValueKind.Object) continue;
+
+                if (!item.TryGetProperty("syncedLyrics", out var syncedLyricsProp) || syncedLyricsProp.ValueKind != JsonValueKind.String) continue;
+                var syncedLyrics = syncedLyricsProp.GetString();
+                if (string.IsNullOrWhiteSpace(syncedLyrics)) continue;
+
+                var trackName = item.TryGetProperty("trackName", out var trackNameProp) ? trackNameProp.GetString() ?? string.Empty : string.Empty;
+                var artistName = item.TryGetProperty("artistName", out var artistNameProp) ? artistNameProp.GetString() ?? string.Empty : string.Empty;
+                int? apiDuration = item.TryGetProperty("duration", out var durationProp) && durationProp.ValueKind == JsonValueKind.Number && durationProp.TryGetDouble(out var parsedDuration)
+                    ? (int?)Math.Round(parsedDuration)
+                    : null;
+
+                double? durationDiff = null;
+                if (durationSeconds != null && apiDuration != null) {
+                    durationDiff = Math.Abs(apiDuration.Value - durationSeconds.Value);
+                    // allow 5 seconds difference
+                    if (durationDiff > DurationToleranceSeconds) continue;
+                }
+
+                // Do not match live / instrumental / karaoke / cover versions unless the title asks for one
+                if (LyricMatcher.HasVersionTag(trackName) && !LyricMatcher.HasVersionTag(title)) continue;
+
+                double titleScore = LyricMatcher.TitleSimilarity(title, trackName);
+                double artistScore = LyricMatcher.ArtistSimilarity(artist, new[] { artistName });
+                bool titleExact = LyricMatcher.IsExactTitle(title, trackName);
+
+                // The track title has to match: a search for a track LRCLIB doesn't have can return other
+                // tracks from the same album (whose album title contains the title) and show the wrong lyrics.
+                bool acceptable = (titleScore >= TitleMatchThreshold && artistScore >= 0.4)
+                    || (titleExact && currentRank <= 2)             // same title, artist name written in another script
+                    || (artistScore >= 0.9 && titleScore >= 0.5);   // small title differences (punctuation, feat., ...)
+                if (!acceptable) continue;
+
+                double durationScore = durationDiff == null ? 0.75 : Math.Max(0.0, 1.0 - durationDiff.Value / DurationToleranceSeconds);
+                double score = titleScore * 0.40 + artistScore * 0.45 + durationScore * 0.15 - currentRank * 0.001;
+
+                if (best == null || score > best.Score) {
+                    best = new LrcLibMatch {
+                        SyncedLyrics = syncedLyrics,
+                        Duration = apiDuration,
+                        TrackName = trackName,
+                        ArtistName = artistName,
+                        Score = score
+                    };
+                }
+            }
+
+            if (best != null) {
+                logger?.Log($"[LRCLib] Matched \"{best.TrackName}\" by {best.ArtistName} (score {best.Score:0.00}) for {title} - {artist}");
+            }
+            return best;
+        }
+
+        private async Task SaveCache(string title, string artist, LyricResult result) {
+            if (result.Lyrics == null || result.Lyrics.Count == 0) return;
+            result.CacheVersion = CurrentCacheVersion;
+
+            var cacheFile = Path.Combine(CacheFolder, GetCacheFileName(title, artist));
+            try {
+                var json = JsonSerializer.Serialize(result);
+                await File.WriteAllTextAsync(cacheFile, json);
+                logger?.Log($"[LRCLib] Saved lyrics to local cache ({result.Source ?? "unknown"}): {title} - {artist}");
+            } catch (Exception ex) {
+                logger?.Log($"[LRCLib] Error saving cache file: {ex.Message}");
             }
         }
 
@@ -146,27 +419,6 @@ namespace AMWin_RichPresence {
                 }
             }
             return primary.Trim();
-        }
-
-        private List<LyricLine> ParseLrc(string lrcContent) {
-            var lines = new List<LyricLine>();
-            var rawLines = lrcContent.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries);
-
-            foreach (var rawLine in rawLines) {
-                var match = LrcRegex.Match(rawLine);
-                if (match.Success) {
-                    var min = int.Parse(match.Groups["min"].Value);
-                    var sec = double.Parse(match.Groups["sec"].Value, System.Globalization.CultureInfo.InvariantCulture);
-                    var text = match.Groups["text"].Value.Trim();
-
-                    lines.Add(new LyricLine {
-                        Time = TimeSpan.FromMinutes(min) + TimeSpan.FromSeconds(sec),
-                        Text = text
-                    });
-                }
-            }
-
-            return lines.OrderBy(l => l.Time).ToList();
         }
 
         public static string GetCurrentLyric(List<LyricLine>? lyrics, TimeSpan currentTime) {
