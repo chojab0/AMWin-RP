@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Timers;
@@ -232,7 +233,15 @@ namespace AMWin_RichPresence {
             var songName = songNameElement.Name;
             var songAlbumArtist = songAlbumArtistElement.Name;
 
-            // the mini player duplicates the album/artist string by a power of two (when hovered over) to mimic an infinite scroll effect
+            // Apple Music draws long titles as a scrolling marquee and feeds the animation the same
+            // title repeated several times so the loop has no seam. UI Automation exposes that
+            // repeated string as the element name (e.g. "Title Title Title" for a 42-char title on
+            // the full player), which broke both the Discord display and the lyrics lookup. Collapse
+            // exact repeats of a real phrase in every window, not only the mini player.
+            songName = DeduplicateRepeatedText(songName);
+            songAlbumArtist = DeduplicateRepeatedText(songAlbumArtist);
+
+            // the mini player duplicates the album/artist string by a power of two (when hovered over) to mimic an infinite scroll effect; that also applies to short strings
             if (isMiniPlayer) {
                 songName = DeduplicatedString(songName) ?? songName;
                 songAlbumArtist = DeduplicatedString(songAlbumArtist) ?? songAlbumArtist;
@@ -478,13 +487,13 @@ namespace AMWin_RichPresence {
                 var songComposer = songAlbumArtist.Split(" \u2014 ")[0].Remove(0, 3);
                 songPerformer = songAlbumArtist.Split(" \u2014 ")[1];
                 songArtist = composerAsArtist ? songComposer : songPerformer;
-                songAlbum = songAlbumArtist.Split(" \u2014 ")[2];
+                songAlbum = RemoveTrailingArtist(songAlbumArtist.Split(" \u2014 ")[2], songArtist);
             } else {
                 // U+2014 is the emdash used by the Apple Music app, not the standard "-" character on the keyboard!
                 var songSplit = songAlbumArtist.Split(" \u2014 ");
                 if (songSplit.Length > 1) {
                     songArtist = songSplit[0];
-                    songAlbum = songSplit[1];
+                    songAlbum = RemoveTrailingArtist(songSplit[1], songArtist);
                 } else { // no emdash, probably custom music
                     // TODO find a better way to handle this?
                     songArtist = songSplit[0];
@@ -494,8 +503,108 @@ namespace AMWin_RichPresence {
             return new(songArtist, songAlbum, songPerformer);
         }
 
-        // if the string is duplicated, halve it recursively
+        // Apple Music's scrolling album line wraps around and can leave the artist name appended to
+        // the album text ("Artist \u2014 Album Artist", upstream issues #200/#216/#235). Strip only that
+        // duplicate tail: a self-titled album (album == artist) and titles that legitimately end in
+        // the artist name ("The Best of Michael Bubl\u00e9") are left alone.
+        private static readonly string[] AlbumTrailingConnectors = {
+            "of", "to", "for", "with", "by", "from", "feat.", "ft.", "featuring", "vs.", "versus",
+            "&", "and", "x", "\u00d7", "-", "\u2013", "\u2014", "the", "a", "an"
+        };
+
+        private static string RemoveTrailingArtist(string album, string artist) {
+            if (string.IsNullOrWhiteSpace(album) || string.IsNullOrWhiteSpace(artist)) return album;
+            var trimmedAlbum = album.Trim();
+            var trimmedArtist = artist.Trim();
+            var suffix = " " + trimmedArtist;
+            // nothing left in front of the artist means the album is the artist (self-titled)
+            if (trimmedAlbum.Length <= suffix.Length) return album;
+            if (!trimmedAlbum.EndsWith(suffix, StringComparison.Ordinal)) return album;
+
+            var head = trimmedAlbum.Substring(0, trimmedAlbum.Length - suffix.Length).TrimEnd();
+            if (head.Length == 0) return album;
+
+            var lastWord = head.Split(' ').LastOrDefault() ?? string.Empty;
+            if (AlbumTrailingConnectors.Any(c => string.Equals(lastWord, c, StringComparison.OrdinalIgnoreCase))) return album;
+
+            return head;
+        }
+
+        // A marquee unit has to be wide enough to be a real title phrase, so chant-like titles
+        // ("Bye Bye", "Run Run Run", "La La La", "Na Na Na Na") are never collapsed.
+        private const int MinRepeatedUnitWidth = 10;
+
+        // Collapses a string that is the exact same phrase repeated 2+ times, either separated by
+        // whitespace ("It's Beginning to Look a Lot like Christmas It's ... It's ...") or glued
+        // together ("TitleTitle"). Returns the single copy, or the trimmed input when there is no repeat.
+        internal static string DeduplicateRepeatedText(string text) {
+            if (string.IsNullOrWhiteSpace(text)) return text;
+            var trimmed = text.Trim();
+
+            // whitespace-separated copies: unit + (whitespace + unit)+ must cover the whole string
+            for (int unitLength = 1; unitLength * 2 < trimmed.Length; unitLength++) {
+                if (char.IsWhiteSpace(trimmed[unitLength - 1]) || !char.IsWhiteSpace(trimmed[unitLength])) continue;
+                var unit = trimmed.Substring(0, unitLength);
+                if (GetDisplayColumnWidth(unit) < MinRepeatedUnitWidth) continue;
+                if (IsFullWhitespaceSeparatedRepeat(trimmed, unit)) return unit;
+            }
+
+            // copies glued together without a separator
+            for (int unitLength = 1; unitLength * 2 <= trimmed.Length; unitLength++) {
+                if (trimmed.Length % unitLength != 0) continue;
+                var unit = trimmed.Substring(0, unitLength);
+                if (GetDisplayColumnWidth(unit) < MinRepeatedUnitWidth) continue;
+                int copies = trimmed.Length / unitLength;
+                bool allSame = true;
+                for (int i = 1; i < copies && allSame; i++) {
+                    allSame = string.CompareOrdinal(trimmed, i * unitLength, unit, 0, unitLength) == 0;
+                }
+                if (allSame) return unit;
+            }
+
+            return trimmed;
+        }
+
+        private static bool IsFullWhitespaceSeparatedRepeat(string text, string unit) {
+            int pos = 0;
+            int copies = 0;
+            while (pos < text.Length) {
+                if (pos > 0) {
+                    int whitespaceStart = pos;
+                    while (pos < text.Length && char.IsWhiteSpace(text[pos])) pos++;
+                    if (pos == whitespaceStart) return false; // copies must be separated by whitespace
+                }
+                if (pos + unit.Length > text.Length) return false;
+                if (string.CompareOrdinal(text, pos, unit, 0, unit.Length) != 0) return false;
+                pos += unit.Length;
+                copies++;
+            }
+            return copies >= 2;
+        }
+
+        // Hangul / CJK characters take two terminal columns and ASCII one (same measure the Discord
+        // client uses), so 10 columns is roughly 5 Hangul syllables or 10 Latin letters.
+        private static int GetDisplayColumnWidth(string text) {
+            int width = 0;
+            foreach (var rune in text.EnumerateRunes()) {
+                if (Rune.IsWhiteSpace(rune)) { width += 1; continue; }
+                int value = rune.Value;
+                bool wide = (value >= 0x1100 && value <= 0x115F)     // Hangul Jamo
+                    || (value >= 0x2E80 && value <= 0xA4CF)           // CJK radicals, kana, CJK unified ideographs
+                    || (value >= 0xAC00 && value <= 0xD7A3)           // Hangul syllables
+                    || (value >= 0xF900 && value <= 0xFAFF)           // CJK compatibility ideographs
+                    || (value >= 0xFE30 && value <= 0xFE4F)           // CJK compatibility forms
+                    || (value >= 0xFF00 && value <= 0xFF60)           // Fullwidth forms
+                    || (value >= 0xFFE0 && value <= 0xFFE6)
+                    || (value >= 0x1F000 && value <= 0x1FAFF);        // Emoji
+                width += wide ? 2 : 1;
+            }
+            return width;
+        }
+
+        // if the string is duplicated (power-of-two copies from the mini player, separated by one character), halve it recursively
         private static string? DeduplicatedString(string s) {
+            if (string.IsNullOrEmpty(s) || s.Length < 3) return null;
             string firstHalf = s.Substring(0, (s.Length + 1) / 2 - 1);
             string secondHalf = s.Substring((s.Length + 1) / 2);
             if (firstHalf == secondHalf) {
