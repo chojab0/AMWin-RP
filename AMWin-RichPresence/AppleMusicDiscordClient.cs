@@ -98,6 +98,7 @@ internal class AppleMusicDiscordClient {
         // pick the subtitle format to show
         var statusDisplay = StatusDisplayType.Details;
         var statusState = songArtist;
+        var lyricInState = false;
         switch (statusDisplayOptions) {
             case RPStatusDisplayOptions.Artist:
                 statusDisplay = StatusDisplayType.State;
@@ -115,10 +116,21 @@ internal class AppleMusicDiscordClient {
                 if (!string.IsNullOrWhiteSpace(songLyrics)) {
                     statusDisplay = StatusDisplayType.State;
                     statusState = TrimString(songLyrics);
+                    lyricInState = true;
                 } else {
                     statusDisplay = StatusDisplayType.Details;
                 }
                 break;
+        }
+
+        // Discord draws LargeImageText as a third line under State. When the lyric line is already in
+        // State, repeating it here shows the same line twice, so show the artist (album if missing) instead.
+        var largeImageText = songLyrics ?? (showAlbumTitle ? songAlbum : "");
+        if (lyricInState) {
+            var artistName = amInfo.SongArtist?.Trim();
+            largeImageText = string.IsNullOrEmpty(artistName)
+                ? songAlbum.TrimEnd('\u0000')
+                : songArtist.TrimEnd('\u0000');
         }
 
         try {
@@ -127,7 +139,7 @@ internal class AppleMusicDiscordClient {
                 State = statusState,
                 Assets = new Assets() {
                     LargeImageKey = (showBigImage ? amInfo.CoverArtUrl : null) ?? Constants.DiscordAppleMusicImageKey ?? "",
-                    LargeImageText = songLyrics ?? (showAlbumTitle ? songAlbum : ""),
+                    LargeImageText = largeImageText,
                     SmallImageKey = "",
                     SmallImageText = ""
                 },
