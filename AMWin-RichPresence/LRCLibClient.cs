@@ -116,6 +116,15 @@ namespace AMWin_RichPresence {
             @"|라이브|반주|커버|리믹스|어쿠스틱|노래방|버전|리마스터|데모|경음악|연주",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+        // Artist names written in another script cannot be compared by text similarity
+        // (Apple Music: 잔나비, LRCLIB / NetEase: JANNABI). For those, a strong title match plus a
+        // close duration is accepted instead.
+        public const double ScriptMismatchDurationToleranceSeconds = 4.0;
+        private const int MinSubTitleLength = 2;
+        private static readonly Regex HangulOrCjkRegex = new Regex(@"[\u1100-\u11FF\u2E80-\u9FFF\u3040-\u30FF\u3130-\u318F\uAC00-\uD7A3]", RegexOptions.Compiled);
+        private static readonly Regex AsciiLetterRegex = new Regex(@"[A-Za-z]", RegexOptions.Compiled);
+        private static readonly Regex FeatureTagRegex = new Regex(@"^\s*(?:feat\.?|ft\.?|with)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
         public static string Normalize(string? text, bool stripBrackets = true) {
             if (string.IsNullOrWhiteSpace(text)) return string.Empty;
             var normalized = text.Normalize(NormalizationForm.FormKC).ToLowerInvariant();
@@ -128,32 +137,73 @@ namespace AMWin_RichPresence {
             return !string.IsNullOrEmpty(text) && VersionTagRegex.IsMatch(text);
         }
 
+        // Every comparable form of a title: the base title without brackets plus each bracketed part.
+        // Search sources store localized titles inside parentheses (LRCLIB: "ASTEARSGOBY (슬픔이여안녕)",
+        // "A thought on an autumn night (가을밤에 든 생각)"), so the playing title "슬픔이여안녕" has to be
+        // compared with the bracketed subtitle as well as with the base title. Feature credits
+        // ("(feat. ...)") and version tags ("(Live)", "(Inst.)", ...) are not titles and are skipped.
+        public static List<string> TitleVariants(string? text) {
+            var variants = new List<string>();
+            if (string.IsNullOrWhiteSpace(text)) return variants;
+
+            var baseTitle = Compact(Normalize(text));
+            if (baseTitle.Length > 0) variants.Add(baseTitle);
+
+            var lowered = text.Normalize(NormalizationForm.FormKC).ToLowerInvariant();
+            foreach (Match match in BracketedTextRegex.Matches(lowered)) {
+                if (match.Value.Length <= 2) continue;
+                var inner = match.Value.Substring(1, match.Value.Length - 2);
+                if (FeatureTagRegex.IsMatch(inner) || HasVersionTag(inner)) continue;
+                var subTitle = Compact(Normalize(inner));
+                if (subTitle.Length < MinSubTitleLength) continue;
+                if (!variants.Contains(subTitle)) variants.Add(subTitle);
+            }
+            return variants;
+        }
+
         public static bool IsExactTitle(string? title, string? candidateTitle) {
-            var query = Compact(Normalize(title));
-            return query.Length > 0 && query == Compact(Normalize(candidateTitle));
+            var queryVariants = TitleVariants(title);
+            if (queryVariants.Count == 0) return false;
+            var candidateVariants = TitleVariants(candidateTitle);
+            return queryVariants.Any(query => candidateVariants.Contains(query));
         }
 
         public static double TitleSimilarity(string? title, string? candidateTitle, IEnumerable<string?>? aliases = null) {
-            var query = Compact(Normalize(title));
-            if (query.Length == 0) return 0;
+            var queryVariants = TitleVariants(title);
+            if (queryVariants.Count == 0) return 0;
 
-            var variants = new List<string?> { candidateTitle };
-            if (aliases != null) variants.AddRange(aliases);
+            var candidateVariants = new List<string>(TitleVariants(candidateTitle));
+            if (aliases != null) {
+                foreach (var alias in aliases) candidateVariants.AddRange(TitleVariants(alias));
+            }
+            if (candidateVariants.Count == 0) return 0;
 
             double best = 0;
-            foreach (var variant in variants) {
-                var candidate = Compact(Normalize(variant));
-                if (candidate.Length == 0) continue;
-                if (candidate == query) return 1.0;
+            foreach (var query in queryVariants) {
+                foreach (var candidate in candidateVariants) {
+                    if (candidate == query) return 1.0;
 
-                double similarity = StringSimilarity(query, candidate);
-                if (candidate.Contains(query, StringComparison.Ordinal) || query.Contains(candidate, StringComparison.Ordinal)) {
-                    double lengthRatio = (double)Math.Min(query.Length, candidate.Length) / Math.Max(query.Length, candidate.Length);
-                    if (lengthRatio >= 0.6) similarity = Math.Max(similarity, 0.9);
+                    double similarity = StringSimilarity(query, candidate);
+                    if (candidate.Contains(query, StringComparison.Ordinal) || query.Contains(candidate, StringComparison.Ordinal)) {
+                        double lengthRatio = (double)Math.Min(query.Length, candidate.Length) / Math.Max(query.Length, candidate.Length);
+                        if (lengthRatio >= 0.6) similarity = Math.Max(similarity, 0.9);
+                    }
+                    best = Math.Max(best, similarity);
                 }
-                best = Math.Max(best, similarity);
             }
             return best;
+        }
+
+        // True when one artist name is written in Hangul/CJK only and the other one in Latin letters only
+        // ("잔나비" vs "JANNABI"). Mixed names like "JANNABI(잔나비)" are not a mismatch.
+        public static bool IsScriptMismatch(string? artist, string? candidateArtist) {
+            if (string.IsNullOrWhiteSpace(artist) || string.IsNullOrWhiteSpace(candidateArtist)) return false;
+            bool artistAsian = HangulOrCjkRegex.IsMatch(artist);
+            bool artistLatin = AsciiLetterRegex.IsMatch(artist);
+            bool candidateAsian = HangulOrCjkRegex.IsMatch(candidateArtist);
+            bool candidateLatin = AsciiLetterRegex.IsMatch(candidateArtist);
+            return (artistAsian && !artistLatin && candidateLatin && !candidateAsian)
+                || (candidateAsian && !candidateLatin && artistLatin && !artistAsian);
         }
 
         public static double ArtistSimilarity(string? artist, IEnumerable<string?> candidateArtists) {
@@ -215,7 +265,7 @@ namespace AMWin_RichPresence {
     }
 
     internal class LRCLibClient {
-        private const int CurrentCacheVersion = 2;
+        private const int CurrentCacheVersion = 3;
         private const double DurationToleranceSeconds = 5.0;
         private const double TitleMatchThreshold = 0.85;
 
@@ -365,12 +415,19 @@ namespace AMWin_RichPresence {
                 double titleScore = LyricMatcher.TitleSimilarity(title, trackName);
                 double artistScore = LyricMatcher.ArtistSimilarity(artist, new[] { artistName });
                 bool titleExact = LyricMatcher.IsExactTitle(title, trackName);
+                bool closeDuration = durationDiff != null && durationDiff.Value <= LyricMatcher.ScriptMismatchDurationToleranceSeconds;
 
                 // The track title has to match: a search for a track LRCLIB doesn't have can return other
                 // tracks from the same album (whose album title contains the title) and show the wrong lyrics.
+                // A strong title match with a close duration is accepted even when the artist is written in
+                // another script (잔나비 on Apple Music, JANNABI on LRCLIB); other tracks of the same album
+                // still fail the title check.
+                bool scriptMismatch = LyricMatcher.IsScriptMismatch(artist, artistName);
                 bool acceptable = (titleScore >= TitleMatchThreshold && artistScore >= 0.4)
                     || (titleExact && currentRank <= 2)             // same title, artist name written in another script
-                    || (artistScore >= 0.9 && titleScore >= 0.5);   // small title differences (punctuation, feat., ...)
+                    || (titleExact && scriptMismatch)               // same title, artist in another script (any rank / no duration)
+                    || (artistScore >= 0.9 && titleScore >= 0.5)    // small title differences (punctuation, feat., ...)
+                    || (titleScore >= TitleMatchThreshold && closeDuration && scriptMismatch);
                 if (!acceptable) continue;
 
                 double durationScore = durationDiff == null ? 0.75 : Math.Max(0.0, 1.0 - durationDiff.Value / DurationToleranceSeconds);

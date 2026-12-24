@@ -162,11 +162,17 @@ namespace AMWin_RichPresence {
                 double titleScore = LyricMatcher.TitleSimilarity(title, candidate.Name, candidate.Aliases);
                 double artistScore = LyricMatcher.ArtistSimilarity(artist, candidate.Artists);
                 bool titleExact = LyricMatcher.IsExactTitle(title, candidate.Name);
+                bool closeDuration = durationDiff != null && durationDiff.Value <= LyricMatcher.ScriptMismatchDurationToleranceSeconds;
+                bool scriptMismatch = candidate.Artists.Any(candidateArtist => LyricMatcher.IsScriptMismatch(artist, candidateArtist));
 
+                // A strong title match with a close duration is accepted even when the artist is written in
+                // another script (잔나비 on Apple Music, JANNABI on NetEase), at any result rank.
                 bool acceptable = (titleScore >= TitleMatchThreshold && artistScore >= 0.4)
                     || (titleExact && currentRank <= 2)                          // same title, artist written in another script
+                    || (titleExact && scriptMismatch)                            // same title, artist in another script (any rank / no duration)
                     || (artistScore >= 0.9 && titleScore >= 0.5)
-                    || (artistScore >= 0.9 && titleScore < 0.5 && currentRank <= 2); // localized title found via the query
+                    || (artistScore >= 0.9 && titleScore < 0.5 && currentRank <= 2) // localized title found via the query
+                    || (titleScore >= TitleMatchThreshold && closeDuration && scriptMismatch);
                 if (!acceptable) continue;
 
                 double durationScore = durationDiff == null ? 0.75 : Math.Max(0.0, 1.0 - durationDiff.Value / DurationToleranceSeconds);

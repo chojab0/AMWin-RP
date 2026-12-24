@@ -26,7 +26,7 @@ namespace AMWin_RichPresence {
         public static string  ProgramVersion = $"{ProgramVersionBase}-dev";
 #endif                        
         public static int    MaxLogFiles                    = 10; // files
-        public static int    RefreshPeriod                  = 5; // seconds
+        public static int    RefreshPeriod                  = 2; // seconds (was 5; snappier lyric sync offset response)
         public static int    NumFailedSearchesBeforeAbandon = 5; // attempts
         public static string ApplicationStylisedName        = "AMWin-RichPresence";
         public static string DiscordClientID                = "1066220978406953012";

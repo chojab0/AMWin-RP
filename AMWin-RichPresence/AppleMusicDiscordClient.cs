@@ -47,6 +47,89 @@ internal class AppleMusicDiscordClient {
         return str.Length > maxStringLength ? str.Substring(0, maxStringLength - 1) : str;
     }
 
+    // Discord draws State and LargeImageText as one line each, and the compact profile card cuts a
+    // line off past roughly this width. Hangul / CJK characters take two columns and ASCII one:
+    // "오월 하늘엔 휘파람이 분대요" is 12 Hangul (24) + 3 spaces = 27 columns and fits on one line.
+    private const int MaxSingleLineLyricWidth = 30;
+
+    private static int GetCharDisplayWidth(Rune rune) {
+        if (Rune.IsWhiteSpace(rune)) return 1;
+        int value = rune.Value;
+        bool wide = (value >= 0x1100 && value <= 0x115F)     // Hangul Jamo
+            || (value >= 0x2E80 && value <= 0xA4CF)           // CJK radicals, kana, CJK unified ideographs
+            || (value >= 0xAC00 && value <= 0xD7A3)           // Hangul syllables
+            || (value >= 0xF900 && value <= 0xFAFF)           // CJK compatibility ideographs
+            || (value >= 0xFE30 && value <= 0xFE4F)           // CJK compatibility forms
+            || (value >= 0xFF00 && value <= 0xFF60)           // Fullwidth forms
+            || (value >= 0xFFE0 && value <= 0xFFE6)
+            || (value >= 0x1F000 && value <= 0x1FAFF);        // Emoji
+        return wide ? 2 : 1;
+    }
+
+    private static int GetDisplayWidth(string text) {
+        int width = 0;
+        foreach (var rune in text.EnumerateRunes()) width += GetCharDisplayWidth(rune);
+        return width;
+    }
+
+    // Splits a lyric line that is too wide for one Discord line into two lines. The break is placed at a
+    // space near the visual midpoint that keeps the first line within one line width (or at a character
+    // boundary when the line has no space). Lines that already fit are returned unchanged as the first part.
+    private static (string First, string Second) SplitLyricLine(string lyric, int maxWidth) {
+        int totalWidth = GetDisplayWidth(lyric);
+        if (totalWidth <= maxWidth) return (lyric, string.Empty);
+
+        double half = totalWidth / 2.0;
+        int bestSpace = -1;
+        int fallbackSpace = -1;
+        double bestDelta = double.MaxValue;
+        double fallbackDelta = double.MaxValue;
+        int charIndex = 0;
+        int widthBefore = 0;
+        foreach (var rune in lyric.EnumerateRunes()) {
+            int runeLength = rune.Utf16SequenceLength;
+            if (Rune.IsWhiteSpace(rune) && charIndex > 0 && charIndex + runeLength < lyric.Length) {
+                double delta = Math.Abs(widthBefore - half);
+                if (widthBefore <= maxWidth && delta < bestDelta) {
+                    bestDelta = delta;
+                    bestSpace = charIndex;
+                }
+                if (delta < fallbackDelta) {
+                    fallbackDelta = delta;
+                    fallbackSpace = charIndex;
+                }
+            }
+            widthBefore += GetCharDisplayWidth(rune);
+            charIndex += runeLength;
+        }
+
+        if (bestSpace < 0) bestSpace = fallbackSpace;
+
+        string first, second;
+        if (bestSpace > 0) {
+            first = lyric.Substring(0, bestSpace).TrimEnd();
+            second = lyric.Substring(bestSpace).TrimStart();
+        } else {
+            // no space to break at: split at the character boundary closest to the midpoint
+            int splitIndex = 0;
+            int width = 0;
+            int index = 0;
+            foreach (var rune in lyric.EnumerateRunes()) {
+                int runeWidth = GetCharDisplayWidth(rune);
+                if (index > 0 && width + runeWidth > half) break;
+                width += runeWidth;
+                index += rune.Utf16SequenceLength;
+                splitIndex = index;
+            }
+            if (splitIndex <= 0 || splitIndex >= lyric.Length) return (lyric, string.Empty);
+            first = lyric.Substring(0, splitIndex).Trim();
+            second = lyric.Substring(splitIndex).Trim();
+        }
+
+        if (first.Length == 0 || second.Length == 0) return (lyric, string.Empty);
+        return (first, second);
+    }
+
     private string GetTrimmedArtistList(AppleMusicInfo amInfo) {
         if (amInfo.ArtistList?.Count > 1) {
             return $"{amInfo.ArtistList.First()}, Various Artists";
@@ -115,7 +198,7 @@ internal class AppleMusicDiscordClient {
                 // Without a lyric line to show (lyrics off, no synced lyrics, or an instrumental break) fall back to the song name.
                 if (!string.IsNullOrWhiteSpace(songLyrics)) {
                     statusDisplay = StatusDisplayType.State;
-                    statusState = TrimString(songLyrics);
+                    statusState = TrimString(songLyrics.Trim());
                     lyricInState = true;
                 } else {
                     statusDisplay = StatusDisplayType.Details;
@@ -124,13 +207,20 @@ internal class AppleMusicDiscordClient {
         }
 
         // Discord draws LargeImageText as a third line under State. When the lyric line is already in
-        // State, repeating it here shows the same line twice, so show the artist (album if missing) instead.
+        // State, repeating it here shows the same line twice, so a short line shows the artist (album if
+        // missing) here; a line too wide for one Discord line is wrapped onto this third line instead.
         var largeImageText = songLyrics ?? (showAlbumTitle ? songAlbum : "");
         if (lyricInState) {
-            var artistName = amInfo.SongArtist?.Trim();
-            largeImageText = string.IsNullOrEmpty(artistName)
-                ? songAlbum.TrimEnd('\u0000')
-                : songArtist.TrimEnd('\u0000');
+            var (firstHalf, secondHalf) = SplitLyricLine(songLyrics!.Trim(), MaxSingleLineLyricWidth);
+            if (secondHalf.Length > 0) {
+                statusState = TrimString(firstHalf);
+                largeImageText = TrimString(secondHalf);
+            } else {
+                var artistName = amInfo.SongArtist?.Trim();
+                largeImageText = string.IsNullOrEmpty(artistName)
+                    ? songAlbum.TrimEnd('\u0000')
+                    : songArtist.TrimEnd('\u0000');
+            }
         }
 
         try {
