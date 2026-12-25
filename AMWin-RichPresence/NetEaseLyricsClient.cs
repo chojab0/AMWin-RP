@@ -31,7 +31,10 @@ namespace AMWin_RichPresence {
             return client;
         }
 
-        public async Task<LyricResult?> GetSyncedLyrics(string title, string artist, int? durationSeconds = null) {
+        // matchTitles / matchArtists are every name the playing track may be known under: the localized
+        // Apple Music name plus the English / romanized name from the Apple Music URL. They default to
+        // the query names themselves.
+        public async Task<LyricResult?> GetSyncedLyrics(string title, string artist, int? durationSeconds = null, IReadOnlyList<string>? matchTitles = null, IReadOnlyList<string>? matchArtists = null) {
             if (string.IsNullOrWhiteSpace(title)) return null;
 
             try {
@@ -45,7 +48,9 @@ namespace AMWin_RichPresence {
                 if (!root.TryGetProperty("result", out var result) || result.ValueKind != JsonValueKind.Object) return null;
                 if (!result.TryGetProperty("songs", out var songs) || songs.ValueKind != JsonValueKind.Array) return null;
 
-                var match = PickBestMatch(songs, title, artist, durationSeconds);
+                var acceptedTitles = matchTitles != null && matchTitles.Count > 0 ? matchTitles : new[] { title };
+                var acceptedArtists = matchArtists != null && matchArtists.Count > 0 ? matchArtists : new[] { artist };
+                var match = PickBestMatch(songs, acceptedTitles, acceptedArtists, durationSeconds);
                 if (match == null) {
                     logger?.Log($"[NetEase] No song matched: {title} - {artist}");
                     return null;
@@ -140,10 +145,11 @@ namespace AMWin_RichPresence {
             return candidate;
         }
 
-        private NetEaseSong? PickBestMatch(JsonElement songs, string title, string artist, int? durationSeconds) {
+        private NetEaseSong? PickBestMatch(JsonElement songs, IReadOnlyList<string> matchTitles, IReadOnlyList<string> matchArtists, int? durationSeconds) {
             NetEaseSong? best = null;
             double bestScore = 0;
             int rank = 0;
+            bool queryAsksForVersion = matchTitles.Any(t => LyricMatcher.HasVersionTag(t));
 
             foreach (var songElement in songs.EnumerateArray()) {
                 int currentRank = rank++;
@@ -157,13 +163,15 @@ namespace AMWin_RichPresence {
                 }
 
                 // Do not match live / instrumental / karaoke / cover versions unless the title asks for one
-                if (LyricMatcher.HasVersionTag(candidate.Name) && !LyricMatcher.HasVersionTag(title)) continue;
+                if (LyricMatcher.HasVersionTag(candidate.Name) && !queryAsksForVersion) continue;
 
-                double titleScore = LyricMatcher.TitleSimilarity(title, candidate.Name, candidate.Aliases);
-                double artistScore = LyricMatcher.ArtistSimilarity(artist, candidate.Artists);
-                bool titleExact = LyricMatcher.IsExactTitle(title, candidate.Name);
+                // Compare against every accepted name of the track: the localized title / artist and the
+                // English / romanized name from the Apple Music URL.
+                double titleScore = LyricMatcher.BestTitleSimilarity(matchTitles, candidate.Name, candidate.Aliases);
+                double artistScore = LyricMatcher.BestArtistSimilarity(matchArtists, candidate.Artists);
+                bool titleExact = matchTitles.Any(t => LyricMatcher.IsExactTitle(t, candidate.Name));
                 bool closeDuration = durationDiff != null && durationDiff.Value <= LyricMatcher.ScriptMismatchDurationToleranceSeconds;
-                bool scriptMismatch = candidate.Artists.Any(candidateArtist => LyricMatcher.IsScriptMismatch(artist, candidateArtist));
+                bool scriptMismatch = matchArtists.Any(artist => candidate.Artists.Any(candidateArtist => LyricMatcher.IsScriptMismatch(artist, candidateArtist)));
 
                 // A strong title match with a close duration is accepted even when the artist is written in
                 // another script (잔나비 on Apple Music, JANNABI on NetEase), at any result rank.

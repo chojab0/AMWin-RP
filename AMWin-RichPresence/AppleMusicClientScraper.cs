@@ -430,9 +430,16 @@ namespace AMWin_RichPresence {
 
             if (!currentSong.LyricsSearched && AMWin_RichPresence.Properties.Settings.Default.EnableSyncLyrics) {
                 currentSong.LyricsSearched = true;
-                var result = await lrclibClient.GetSyncedLyrics(currentSong.SongName, currentSong.SongArtist, currentSong.SongDuration);
+                // The Apple Music URLs let the lookup retry with the English / romanized names when the
+                // localized title / artist have no lyrics on LRCLIB or NetEase.
+                var result = await lrclibClient.GetSyncedLyrics(currentSong.SongName, currentSong.SongArtist, currentSong.SongDuration, currentSong.SongUrl, currentSong.ArtistUrl);
                 if (result != null) {
                     currentSong.SyncedLyrics = result.Lyrics;
+                } else if ((currentSong.SongUrl == null && webReqFails.SongUrl < webReqFails.MaxFails)
+                        || (currentSong.ArtistUrl == null && webReqFails.ArtistUrl < webReqFails.MaxFails)) {
+                    // A URL is still being fetched (this lookup ran without it): let a later refresh
+                    // retry the lookup once the URL is available.
+                    currentSong.LyricsSearched = false;
                 }
             }
         }

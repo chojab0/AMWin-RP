@@ -241,6 +241,27 @@ namespace AMWin_RichPresence {
             return best;
         }
 
+        // Best score against every accepted name of the playing track: the localized Apple Music
+        // title / artist plus the English / romanized name read from the Apple Music URL.
+        public static double BestTitleSimilarity(IEnumerable<string?> titles, string? candidateTitle, IEnumerable<string?>? candidateAliases = null) {
+            double best = 0;
+            foreach (var title in titles) {
+                if (string.IsNullOrWhiteSpace(title)) continue;
+                best = Math.Max(best, TitleSimilarity(title, candidateTitle, candidateAliases));
+            }
+            return best;
+        }
+
+        public static double BestArtistSimilarity(IEnumerable<string?> artists, IEnumerable<string?> candidateArtists) {
+            double best = 0;
+            var candidateList = candidateArtists as IList<string?> ?? candidateArtists.ToList();
+            foreach (var artist in artists) {
+                if (string.IsNullOrWhiteSpace(artist)) continue;
+                best = Math.Max(best, ArtistSimilarity(artist, candidateList));
+            }
+            return best;
+        }
+
         private static string Compact(string value) => value.Replace(" ", string.Empty);
 
         private static double StringSimilarity(string a, string b) {
@@ -265,7 +286,7 @@ namespace AMWin_RichPresence {
     }
 
     internal class LRCLibClient {
-        private const int CurrentCacheVersion = 3;
+        private const int CurrentCacheVersion = 4;
         private const double DurationToleranceSeconds = 5.0;
         private const double TitleMatchThreshold = 0.85;
 
@@ -293,15 +314,32 @@ namespace AMWin_RichPresence {
             return fileName;
         }
 
-        public async Task<LyricResult?> GetSyncedLyrics(string title, string artist, int? durationSeconds = null) {
-            var result = await SearchAndCacheLyrics(title, artist, durationSeconds);
+        // Looks up synced lyrics: the localized Apple Music names first (LRCLIB, then NetEase), and if
+        // those find nothing the English / romanized names taken from the Apple Music URLs (SongUrl is
+        // a /song/ link or a track link on an album path, ArtistUrl an /artist/ link).
+        public async Task<LyricResult?> GetSyncedLyrics(string title, string artist, int? durationSeconds = null, string? songUrl = null, string? artistUrl = null) {
+            var result = await SearchLocalizedLyrics(title, artist, durationSeconds);
+            if (result != null) return result;
+
+            // LRCLIB and NetEase store some Korean releases under their English title (e.g. 잔나비
+            // "첫사랑은 안녕히-" is "Just Kids" on LRCLIB), so retry with the URL names when the
+            // localized ones found nothing.
+            var (alternateTitle, alternateArtist) = await GetAppleMusicAlternateNames(title, artist, songUrl, artistUrl);
+            if (alternateTitle == null && alternateArtist == null) return null;
+
+            logger?.Log($"[LRCLib] Localized names found no lyrics. Retrying with Apple Music URL names: title={alternateTitle ?? "(same)"}, artist={alternateArtist ?? "(same)"}");
+            return await SearchAlternateLyrics(title, artist, alternateTitle, alternateArtist, durationSeconds);
+        }
+
+        private async Task<LyricResult?> SearchLocalizedLyrics(string title, string artist, int? durationSeconds) {
+            var result = await SearchAndCacheLyrics(title, artist, title, artist, new[] { title }, new[] { artist }, durationSeconds);
             if (result != null) return result;
 
             // Fallback: try with only the primary artist if the full list fails
             string primaryArtist = GetPrimaryArtist(artist);
             if (primaryArtist != artist) {
                 logger?.Log($"[LRCLib] Full artist search failed. Retrying with primary artist: {primaryArtist}");
-                result = await SearchAndCacheLyrics(title, primaryArtist, durationSeconds);
+                result = await SearchAndCacheLyrics(title, artist, title, primaryArtist, new[] { title }, new[] { primaryArtist }, durationSeconds);
                 if (result != null) return result;
             }
 
@@ -317,7 +355,108 @@ namespace AMWin_RichPresence {
             return null;
         }
 
-        private async Task<LyricResult?> SearchAndCacheLyrics(string title, string artist, int? durationSeconds) {
+        // Second pass with the English / romanized names from the Apple Music URL. Every candidate
+        // result may match either the localized name or the URL name, and the duration filter stays in
+        // place so other tracks of the same album (LADYBIRD for 초록을거머쥔우리는) are still rejected.
+        private async Task<LyricResult?> SearchAlternateLyrics(string title, string artist, string? alternateTitle, string? alternateArtist, int? durationSeconds) {
+            var matchTitles = BuildMatchNames(title, alternateTitle);
+            var matchArtists = BuildMatchNames(artist, alternateArtist);
+
+            foreach (var (queryTitle, queryArtist) in BuildAlternateQueries(title, artist, alternateTitle, alternateArtist)) {
+                var result = await SearchAndCacheLyrics(title, artist, queryTitle, queryArtist, matchTitles, matchArtists, durationSeconds);
+                if (result != null) return result;
+
+                string queryPrimaryArtist = GetPrimaryArtist(queryArtist);
+                if (!IsSameName(queryPrimaryArtist, queryArtist)) {
+                    logger?.Log($"[LRCLib] Full artist search failed. Retrying with primary artist: {queryPrimaryArtist}");
+                    result = await SearchAndCacheLyrics(title, artist, queryTitle, queryPrimaryArtist, matchTitles, matchArtists, durationSeconds);
+                    if (result != null) return result;
+                }
+
+                logger?.Log($"[LRCLib] No synced lyrics found. Falling back to NetEase Cloud Music: {queryTitle} - {queryArtist}");
+                var netEaseResult = await netEaseClient.GetSyncedLyrics(queryTitle, queryArtist, durationSeconds, matchTitles, matchArtists);
+                if (netEaseResult?.Lyrics != null && netEaseResult.Lyrics.Count > 0) {
+                    await SaveCache(title, artist, netEaseResult);
+                    logger?.Log($"[NetEase] Using lyrics from NetEase Cloud Music: {queryTitle} - {queryArtist} ({netEaseResult.Lyrics.Count} lines)");
+                    return netEaseResult;
+                }
+            }
+
+            return null;
+        }
+
+        // English / romanized names for the fallback lookup, taken from the Apple Music URLs:
+        //   - the slug of a /song/<slug>/<id> or /artist/<slug>/<id> link when it differs from the
+        //     localized name (US storefront links carry "just-kids" / "jannabi"),
+        //   - otherwise the song / artist ID in the URL is resolved against the US storefront with the
+        //     public iTunes lookup API (KR storefront links carry "첫사랑은-안녕히" / "잔나비", so only
+        //     the ID leads to the English names). Album links without "?i=" have no song ID and are ignored.
+        private async Task<(string? Title, string? Artist)> GetAppleMusicAlternateNames(string title, string artist, string? songUrl, string? artistUrl) {
+            string? slugTitle = AppleMusicUrlInfo.ExtractSlug(songUrl, "song");
+            string? slugArtist = AppleMusicUrlInfo.ExtractSlug(artistUrl, "artist");
+            string? alternateTitle = PickDifferentName(title, slugTitle);
+            string? alternateArtist = PickDifferentName(artist, slugArtist);
+
+            if (alternateTitle != null && alternateArtist != null) return (alternateTitle, alternateArtist);
+
+            long? songId = AppleMusicUrlInfo.ExtractSongId(songUrl);
+            long? artistId = AppleMusicUrlInfo.ExtractArtistId(artistUrl);
+            if (songId == null && artistId == null) return (alternateTitle, alternateArtist);
+
+            var names = await AppleMusicCatalogLookup.LookupUsNames(songId, artistId, logger);
+            if (names == null) return (alternateTitle, alternateArtist);
+
+            alternateTitle ??= PickDifferentName(title, names.TrackName);
+            alternateArtist ??= PickDifferentName(artist, names.ArtistName);
+            return (alternateTitle, alternateArtist);
+        }
+
+        // Fallback queries: (alternate title, alternate artist), (alternate title, primary artist) and
+        // (primary title, alternate artist), skipping any pair already searched with the localized names.
+        private static List<(string Title, string Artist)> BuildAlternateQueries(string title, string artist, string? alternateTitle, string? alternateArtist) {
+            var queries = new List<(string Title, string Artist)>();
+            string primaryArtist = GetPrimaryArtist(artist);
+
+            void Add(string? queryTitle, string? queryArtist) {
+                if (string.IsNullOrWhiteSpace(queryTitle) || string.IsNullOrWhiteSpace(queryArtist)) return;
+                if (IsSameName(queryTitle, title) && (IsSameName(queryArtist, artist) || IsSameName(queryArtist, primaryArtist))) return;
+                foreach (var existing in queries) {
+                    if (IsSameName(existing.Title, queryTitle) && IsSameName(existing.Artist, queryArtist)) return;
+                }
+                queries.Add((queryTitle!.Trim(), queryArtist!.Trim()));
+            }
+
+            if (alternateTitle != null && alternateArtist != null) Add(alternateTitle, alternateArtist);
+            if (alternateTitle != null) Add(alternateTitle, artist);
+            if (alternateArtist != null) Add(title, alternateArtist);
+
+            return queries;
+        }
+
+        private static List<string> BuildMatchNames(params string?[] names) {
+            var result = new List<string>();
+            foreach (var name in names) {
+                if (string.IsNullOrWhiteSpace(name)) continue;
+                var trimmed = name!.Trim();
+                if (result.Any(existing => IsSameName(existing, trimmed))) continue;
+                result.Add(trimmed);
+            }
+            return result;
+        }
+
+        private static string? PickDifferentName(string primary, string? candidate) {
+            if (string.IsNullOrWhiteSpace(candidate)) return null;
+            var trimmed = candidate!.Trim();
+            if (IsSameName(primary, trimmed)) return null;
+            return trimmed;
+        }
+
+        private static bool IsSameName(string? first, string? second) {
+            return LyricMatcher.Normalize(first) == LyricMatcher.Normalize(second);
+        }
+
+        private async Task<LyricResult?> SearchAndCacheLyrics(string title, string artist, string queryTitle, string queryArtist, IReadOnlyList<string> matchTitles, IReadOnlyList<string> matchArtists, int? durationSeconds) {
+            // The cache file is keyed by the localized Apple Music names, whichever query found the lyrics.
             var cacheFile = Path.Combine(CacheFolder, GetCacheFileName(title, artist));
             
             // Check local cache first
@@ -338,7 +477,7 @@ namespace AMWin_RichPresence {
             }
 
             try {
-                var query = HttpUtility.UrlEncode($"{title} {artist}");
+                var query = HttpUtility.UrlEncode($"{queryTitle} {queryArtist}");
                 var url = $"https://lrclib.net/api/search?q={query}";
                 
                 logger?.Log($"[LRCLib] Searching for lyrics: {url}");
@@ -350,15 +489,15 @@ namespace AMWin_RichPresence {
                     return null;
                 }
 
-                var match = PickBestMatch(results, title, artist, durationSeconds);
+                var match = PickBestMatch(results, matchTitles, matchArtists, durationSeconds, queryTitle, queryArtist);
                 if (match == null) {
-                    logger?.Log($"[LRCLib] No result matched the track: {title} - {artist}");
+                    logger?.Log($"[LRCLib] No result matched the track: {queryTitle} - {queryArtist}");
                     return null;
                 }
 
                 var parsedLyrics = LrcParser.Parse(match.SyncedLyrics);
                 if (parsedLyrics.Count == 0) {
-                    logger?.Log($"[LRCLib] Matched result had no usable synced lyric lines: {title} - {artist}");
+                    logger?.Log($"[LRCLib] Matched result had no usable synced lyric lines: {queryTitle} - {queryArtist}");
                     return null;
                 }
 
@@ -384,9 +523,10 @@ namespace AMWin_RichPresence {
             public double Score;
         }
 
-        private LrcLibMatch? PickBestMatch(JsonElement results, string title, string artist, int? durationSeconds) {
+        private LrcLibMatch? PickBestMatch(JsonElement results, IReadOnlyList<string> matchTitles, IReadOnlyList<string> matchArtists, int? durationSeconds, string queryTitle, string queryArtist) {
             LrcLibMatch? best = null;
             int rank = 0;
+            bool queryAsksForVersion = matchTitles.Any(t => LyricMatcher.HasVersionTag(t));
 
             foreach (var item in results.EnumerateArray()) {
                 int currentRank = rank++;
@@ -410,11 +550,13 @@ namespace AMWin_RichPresence {
                 }
 
                 // Do not match live / instrumental / karaoke / cover versions unless the title asks for one
-                if (LyricMatcher.HasVersionTag(trackName) && !LyricMatcher.HasVersionTag(title)) continue;
+                if (LyricMatcher.HasVersionTag(trackName) && !queryAsksForVersion) continue;
 
-                double titleScore = LyricMatcher.TitleSimilarity(title, trackName);
-                double artistScore = LyricMatcher.ArtistSimilarity(artist, new[] { artistName });
-                bool titleExact = LyricMatcher.IsExactTitle(title, trackName);
+                // Compare against every accepted name of the track: the localized title / artist and the
+                // English / romanized name from the Apple Music URL.
+                double titleScore = LyricMatcher.BestTitleSimilarity(matchTitles, trackName);
+                double artistScore = LyricMatcher.BestArtistSimilarity(matchArtists, new[] { artistName });
+                bool titleExact = matchTitles.Any(t => LyricMatcher.IsExactTitle(t, trackName));
                 bool closeDuration = durationDiff != null && durationDiff.Value <= LyricMatcher.ScriptMismatchDurationToleranceSeconds;
 
                 // The track title has to match: a search for a track LRCLIB doesn't have can return other
@@ -422,7 +564,7 @@ namespace AMWin_RichPresence {
                 // A strong title match with a close duration is accepted even when the artist is written in
                 // another script (잔나비 on Apple Music, JANNABI on LRCLIB); other tracks of the same album
                 // still fail the title check.
-                bool scriptMismatch = LyricMatcher.IsScriptMismatch(artist, artistName);
+                bool scriptMismatch = matchArtists.Any(artist => LyricMatcher.IsScriptMismatch(artist, artistName));
                 bool acceptable = (titleScore >= TitleMatchThreshold && artistScore >= 0.4)
                     || (titleExact && currentRank <= 2)             // same title, artist name written in another script
                     || (titleExact && scriptMismatch)               // same title, artist in another script (any rank / no duration)
@@ -445,7 +587,7 @@ namespace AMWin_RichPresence {
             }
 
             if (best != null) {
-                logger?.Log($"[LRCLib] Matched \"{best.TrackName}\" by {best.ArtistName} (score {best.Score:0.00}) for {title} - {artist}");
+                logger?.Log($"[LRCLib] Matched \"{best.TrackName}\" by {best.ArtistName} (score {best.Score:0.00}) for {queryTitle} - {queryArtist}");
             }
             return best;
         }
