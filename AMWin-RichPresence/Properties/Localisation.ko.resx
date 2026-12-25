@@ -375,4 +375,97 @@
   <data name="Settings_Discord_UserStatusDisplay_Description" xml:space="preserve">
     <value>Discord 상태 문구("Listening to ...")에 무엇을 표시할지 정합니다. "현재 가사"를 고르면 지금 동기화 가사 줄이 상태로 표시되고, 동기화 가사가 꺼져 있거나 가사가 없거나 표시할 가사 줄이 없으면 곡 이름으로 대신 표시됩니다.</value>
   </data>
+  <data name="Settings_Discord_Buttons_SectionTitle" xml:space="preserve">
+    <value>버튼</value>
+  </data>
+  <data name="Settings_Discord_Buttons_ShowAppleMusic" xml:space="preserve">
+    <value>‘Apple Music에서 듣기’ 버튼 표시</value>
+  </data>
+  <data name="Settings_Discord_Buttons_ShowSync" xml:space="preserve">
+    <value>‘Sync에서 같이 듣기’ 버튼 표시</value>
+  </data>
+  <data name="Settings_Discord_Buttons_SyncUrl" xml:space="preserve">
+    <value>Sync 주소</value>
+  </data>
+  <data name="Settings_Discord_Buttons_SyncUrlInvalid" xml:space="preserve">
+    <value>올바른 http/https 주소가 아닙니다</value>
+  </data>
+  <data name="Settings_Discord_Buttons_Description" xml:space="preserve">
+    <value>상태 카드에 버튼이 최대 2개까지 표시됩니다. 주소가 올바른 http/https 링크일 때만 버튼이 추가되며, 빈자리가 있으면 ‘아티스트 보기’ 버튼이 대신 들어갑니다.</value>
+  </data>
+  <data name="DiscordButton_ListenOnSync" xml:space="preserve">
+    <value>Sync에서 같이 듣기</value>
+  </data>
+  <data name="Settings_Discord_PlayCounter_SectionTitle" xml:space="preserve">
+    <value>오늘 N곡째</value>
+  </data>
+  <data name="Settings_Discord_PlayCounter_Enable" xml:space="preserve">
+    <value>오늘 들은 곡 수 표시</value>
+  </data>
+  <data name="Settings_Discord_PlayCounter_Description" xml:space="preserve">
+    <value>오늘 새로 시작한 곡마다 1씩 세어 세 번째 줄 끝에 ‘오늘 N곡째’를 붙입니다. 일시정지·재개나 같은 곡 반복은 세지 않고, 자정에 자동으로 초기화됩니다. 기록은 %LocalAppData%\AMWin-RichPresence\play_stats.json에 저장됩니다.</value>
+  </data>
+  <data name="Discord_SongCounterFormat" xml:space="preserve">
+    <value>오늘 {0}곡째</value>
+  </data>
+  <data name="Settings_Discord_CustomApp_SectionTitle" xml:space="preserve">
+    <value>나만의 Discord 앱 (선택)</value>
+  </data>
+  <data name="Settings_Discord_CustomApp_ClientId" xml:space="preserve">
+    <value>Discord Client ID</value>
+  </data>
+  <data name="Settings_Discord_CustomApp_ClientIdInvalid" xml:space="preserve">
+    <value>17~20자리 숫자가 아닙니다</value>
+  </data>
+  <data name="Settings_Discord_CustomApp_ClientId_Description" xml:space="preserve">
+    <value>비워 두면 기본 앱(PKBeam, 1066220978406953012)을 사용합니다. 직접 만든 Discord 개발자 앱의 Client ID(숫자 17~20자리, 예: 1585902476467503288)를 넣으면 그 앱으로 바로 다시 연결합니다.</value>
+  </data>
+  <data name="Settings_Discord_CustomApp_LargeLogoKey" xml:space="preserve">
+    <value>큰 기본 로고 키 (커버 아트가 없을 때)</value>
+  </data>
+  <data name="Settings_Discord_CustomApp_SmallIconKey" xml:space="preserve">
+    <value>작은 배지 아이콘 키 (재생 중)</value>
+  </data>
+  <data name="Settings_Discord_CustomApp_PausedIconKey" xml:space="preserve">
+    <value>일시정지 아이콘 키 (선택, 비우면 작은 배지와 동일)</value>
+  </data>
+  <data name="Settings_Discord_CustomApp_Keys_Description" xml:space="preserve">
+    <value>Discord 개발자 앱의 Rich Presence → Art Assets에 올린 이미지 이름입니다. 예: 큰 로고 applemusic_square, 작은 배지 applemusic_round. 비워 두면 기본 앱에서는 기존 PKBeam 키(applemusic1024x · applemusicplay1024x · applemusicpause1024x)를 쓰고, 커스텀 Client ID를 쓸 때는 해당 아이콘을 보내지 않습니다.</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_InterludeWave" xml:space="preserve">
+    <value>간주·인트로 웨이브 (♪ • • •)</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_InterludeWave_Description" xml:space="preserve">
+    <value>가사가 없는 인트로·간주 구간에서 가사 자리에 작은 물결 문구가 흐릅니다.</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_NextLyricPreview" xml:space="preserve">
+    <value>다음 가사 미리보기 (다음: ...)</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_NextLyricPreview_Description" xml:space="preserve">
+    <value>간주 구간에서 세 번째 줄에 다음에 나올 가사를 미리 보여 줍니다.</value>
+  </data>
+  <data name="Discord_NextLyricPrefix" xml:space="preserve">
+    <value>다음: {0}</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_Decoration" xml:space="preserve">
+    <value>가사 꾸미기 스타일</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_Decoration_None" xml:space="preserve">
+    <value>없음</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_Decoration_CornerBrackets" xml:space="preserve">
+    <value>「 가사 」</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_Decoration_CurlyQuotes" xml:space="preserve">
+    <value>“가사”</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_Decoration_NotePrefix" xml:space="preserve">
+    <value>♪ 가사</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_Decoration_NoteBoth" xml:space="preserve">
+    <value>♪ 가사 ♪</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_Decoration_Description" xml:space="preserve">
+    <value>가사 앞뒤에 장식을 붙입니다. 긴 가사가 두 줄로 나뉠 때는 여는 장식이 첫째 줄, 닫는 장식이 둘째 줄에 붙습니다 (♪ 가사는 첫째 줄만).</value>
+  </data>
 </root>

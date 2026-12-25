@@ -33,6 +33,7 @@ namespace AMWin_RichPresence {
         public static string DiscordAppleMusicImageKey      = "applemusic1024x";
         public static string DiscordAppleMusicPlayImageKey  = "applemusicplay1024x";
         public static string DiscordAppleMusicPauseImageKey = "applemusicpause1024x";
+        public static string DefaultSyncButtonUrl           = "https://sync-player-olive.vercel.app";
         public static string LastFMCredentialTargetName     = "Last FM Password";
         public static int    LastFMTimeBeforeScrobbling     = 20; // seconds
         public static string GithubReleasesApiUrl           = "https://api.github.com/repos/PKBeam/AMWin-RP/releases/latest";

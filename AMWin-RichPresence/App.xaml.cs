@@ -116,7 +116,8 @@ namespace AMWin_RichPresence {
             var statusDisplayOptions = (AppleMusicDiscordClient.RPStatusDisplayOptions)AMWin_RichPresence.Properties.Settings.Default.RPDisplayChoice;
             var classicalComposerAsArtist = AMWin_RichPresence.Properties.Settings.Default.ClassicalComposerAsArtist;
             var preferredDiscordClient = (DiscordClientType)AMWin_RichPresence.Properties.Settings.Default.DiscordClientPreference;
-            discordClient = new(Constants.DiscordClientID, enabled: false, statusDisplayOptions: statusDisplayOptions, logger: logger, preferredClient: preferredDiscordClient);
+            var discordClientId = ResolveDiscordClientId(AMWin_RichPresence.Properties.Settings.Default.DiscordClientIdOverride);
+            discordClient = new(discordClientId, enabled: false, statusDisplayOptions: statusDisplayOptions, logger: logger, preferredClient: preferredDiscordClient);
 
             // start Last.FM scrobbler
             var amRegion = AMWin_RichPresence.Properties.Settings.Default.AppleMusicRegion;
@@ -188,6 +189,17 @@ namespace AMWin_RichPresence {
 
         internal void UpdateDiscordClientPreference(DiscordClientType newClient) {
             discordClient.SetPreferredClient(newClient);
+        }
+
+        // A valid custom Discord application (Client ID) replaces PKBeam's app; blank or invalid -> default.
+        internal static string ResolveDiscordClientId(string? overrideId) {
+            return DiscordText.TryNormalizeClientId(overrideId, out var clientId) ? clientId : Constants.DiscordClientID;
+        }
+
+        internal void UpdateDiscordClientId() {
+            var clientId = ResolveDiscordClientId(AMWin_RichPresence.Properties.Settings.Default.DiscordClientIdOverride);
+            logger?.Log($"Changed Discord client ID to {clientId}");
+            discordClient.SetClientId(clientId);
         }
 
         internal async Task<bool> UpdateLastfmCreds() {

@@ -403,4 +403,97 @@
   <data name="Settings_Discord_UserStatusDisplay_Description" xml:space="preserve">
     <value>What the Discord status line ("Listening to ...") shows. "Current lyric" shows the current synced lyric line as the status; when synced lyrics are off, the song has no synced lyrics, or no lyric line is showing right now, it falls back to the song name.</value>
   </data>
+  <data name="Settings_Discord_Buttons_SectionTitle" xml:space="preserve">
+    <value>Buttons</value>
+  </data>
+  <data name="Settings_Discord_Buttons_ShowAppleMusic" xml:space="preserve">
+    <value>Show “Listen on Apple Music” button</value>
+  </data>
+  <data name="Settings_Discord_Buttons_ShowSync" xml:space="preserve">
+    <value>Show “Listen together on Sync” button</value>
+  </data>
+  <data name="Settings_Discord_Buttons_SyncUrl" xml:space="preserve">
+    <value>Sync URL</value>
+  </data>
+  <data name="Settings_Discord_Buttons_SyncUrlInvalid" xml:space="preserve">
+    <value>Not a valid http/https URL</value>
+  </data>
+  <data name="Settings_Discord_Buttons_Description" xml:space="preserve">
+    <value>Up to two buttons are shown on the status card. A button is only added when its URL is a valid http/https link; when a slot is free, the “View artist” button fills it.</value>
+  </data>
+  <data name="DiscordButton_ListenOnSync" xml:space="preserve">
+    <value>Listen together on Sync</value>
+  </data>
+  <data name="Settings_Discord_PlayCounter_SectionTitle" xml:space="preserve">
+    <value>Songs played today</value>
+  </data>
+  <data name="Settings_Discord_PlayCounter_Enable" xml:space="preserve">
+    <value>Show today's play counter</value>
+  </data>
+  <data name="Settings_Discord_PlayCounter_Description" xml:space="preserve">
+    <value>Counts every new track started today and appends “오늘 N곡째” to the third line. Pause/resume and the same track repeated are not counted, and the counter resets at local midnight. Stored in %LocalAppData%\AMWin-RichPresence\play_stats.json.</value>
+  </data>
+  <data name="Discord_SongCounterFormat" xml:space="preserve">
+    <value>Today #{0}</value>
+  </data>
+  <data name="Settings_Discord_CustomApp_SectionTitle" xml:space="preserve">
+    <value>Custom Discord app (optional)</value>
+  </data>
+  <data name="Settings_Discord_CustomApp_ClientId" xml:space="preserve">
+    <value>Discord Client ID</value>
+  </data>
+  <data name="Settings_Discord_CustomApp_ClientIdInvalid" xml:space="preserve">
+    <value>Must be 17–20 digits</value>
+  </data>
+  <data name="Settings_Discord_CustomApp_ClientId_Description" xml:space="preserve">
+    <value>Leave blank to use the default PKBeam app (1066220978406953012). Enter the Client ID of your own Discord Developer app (17–20 digits, e.g. 1585902476467503288) to reconnect with it.</value>
+  </data>
+  <data name="Settings_Discord_CustomApp_LargeLogoKey" xml:space="preserve">
+    <value>Large fallback logo key (when no cover art)</value>
+  </data>
+  <data name="Settings_Discord_CustomApp_SmallIconKey" xml:space="preserve">
+    <value>Small badge icon key (playing)</value>
+  </data>
+  <data name="Settings_Discord_CustomApp_PausedIconKey" xml:space="preserve">
+    <value>Paused icon key (optional, defaults to the small badge)</value>
+  </data>
+  <data name="Settings_Discord_CustomApp_Keys_Description" xml:space="preserve">
+    <value>Image names uploaded under Rich Presence → Art Assets of your Discord app, e.g. applemusic_square for the large logo and applemusic_round for the small badge. Blank uses PKBeam's keys (applemusic1024x, applemusicplay1024x, applemusicpause1024x) with the default app; with a custom Client ID, blank keys are simply not sent.</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_InterludeWave" xml:space="preserve">
+    <value>Intro / interlude wave (♪ • • •)</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_InterludeWave_Description" xml:space="preserve">
+    <value>During an intro or instrumental break with no lyric line, a small wave scrolls in the lyric slot.</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_NextLyricPreview" xml:space="preserve">
+    <value>Next lyric preview (Next: ...)</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_NextLyricPreview_Description" xml:space="preserve">
+    <value>During an intro or instrumental break, shows the upcoming lyric line on the third line.</value>
+  </data>
+  <data name="Discord_NextLyricPrefix" xml:space="preserve">
+    <value>Next: {0}</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_Decoration" xml:space="preserve">
+    <value>Lyric decoration</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_Decoration_None" xml:space="preserve">
+    <value>None</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_Decoration_CornerBrackets" xml:space="preserve">
+    <value>「 가사 」</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_Decoration_CurlyQuotes" xml:space="preserve">
+    <value>“가사”</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_Decoration_NotePrefix" xml:space="preserve">
+    <value>♪ 가사</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_Decoration_NoteBoth" xml:space="preserve">
+    <value>♪ 가사 ♪</value>
+  </data>
+  <data name="Settings_Discord_Lyrics_Decoration_Description" xml:space="preserve">
+    <value>Decorates the lyric line. When a long lyric is split over two lines, the opening mark goes on the first line and the closing mark on the second (♪ 가사 puts the note on the first line only).</value>
+  </data>
 </root>

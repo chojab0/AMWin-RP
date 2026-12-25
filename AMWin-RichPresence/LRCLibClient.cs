@@ -23,6 +23,12 @@ namespace AMWin_RichPresence {
         public string Text { get; set; } = string.Empty;
     }
 
+    // Result of looking up the lyric state at a playback position:
+    //   CurrentLine - the lyric line active now (last kept line when ExtendLyricsLine fills a gap), or ""
+    //   IsGap       - true during the intro or an instrumental break where no lyric line is active
+    //   NextLine    - the next non-empty lyric line that has not started yet, or ""
+    internal readonly record struct LyricPlaybackState(string CurrentLine, bool IsGap, string NextLine);
+
     // Parses LRC text into timed lyric lines.
     // Handles [mm:ss.xx] (LRCLIB, centiseconds), [mm:ss.xxx] (NetEase, milliseconds), [mm:ss] and
     // several timestamps on one line. Skips metadata tags ([ar:..], [ti:..], [by:..]), credit lines
@@ -621,27 +627,52 @@ namespace AMWin_RichPresence {
         }
 
         public static string GetCurrentLyric(List<LyricLine>? lyrics, TimeSpan currentTime) {
-            if (lyrics == null || lyrics.Count == 0) return string.Empty;
+            return GetLyricState(lyrics, currentTime, AMWin_RichPresence.Properties.Settings.Default.ExtendLyricsLine).CurrentLine;
+        }
 
-            LyricLine? current = null;
-            LyricLine? lastNonEmpty = null;
+        // Current lyric line, whether the position is inside an intro / instrumental gap (no active
+        // lyric line, or a blank gap line), and the next non-empty line for the "다음: ..." preview.
+        // When extendGap is true (ExtendLyricsLine) a blank gap line keeps showing the previous line
+        // and is not reported as a gap.
+        public static LyricPlaybackState GetLyricState(List<LyricLine>? lyrics, TimeSpan currentTime, bool extendGap) {
+            if (lyrics == null || lyrics.Count == 0) return new LyricPlaybackState(string.Empty, false, string.Empty);
 
-            foreach (var line in lyrics) {
-                if (line.Time <= currentTime) {
-                    current = line;
-                    if (!string.IsNullOrWhiteSpace(line.Text)) {
-                        lastNonEmpty = line;
-                    }
+            int currentIndex = -1;
+            for (int i = 0; i < lyrics.Count; i++) {
+                if (lyrics[i].Time <= currentTime) {
+                    currentIndex = i;
                 } else {
                     break;
                 }
             }
 
-            if (AMWin_RichPresence.Properties.Settings.Default.ExtendLyricsLine && current != null && string.IsNullOrWhiteSpace(current.Text)) {
-                return lastNonEmpty?.Text ?? string.Empty;
+            string nextLine = string.Empty;
+            for (int i = currentIndex + 1; i < lyrics.Count; i++) {
+                if (!string.IsNullOrWhiteSpace(lyrics[i].Text)) {
+                    nextLine = lyrics[i].Text.Trim();
+                    break;
+                }
             }
 
-            return current?.Text ?? string.Empty;
+            if (currentIndex < 0) {
+                // intro before the first timed line
+                return new LyricPlaybackState(string.Empty, true, nextLine);
+            }
+
+            var current = lyrics[currentIndex];
+            if (string.IsNullOrWhiteSpace(current.Text)) {
+                if (extendGap) {
+                    for (int i = currentIndex - 1; i >= 0; i--) {
+                        if (!string.IsNullOrWhiteSpace(lyrics[i].Text)) {
+                            return new LyricPlaybackState(lyrics[i].Text.Trim(), false, nextLine);
+                        }
+                    }
+                    return new LyricPlaybackState(string.Empty, false, nextLine);
+                }
+                return new LyricPlaybackState(string.Empty, true, nextLine);
+            }
+
+            return new LyricPlaybackState(current.Text.Trim(), false, nextLine);
         }
     }
 }

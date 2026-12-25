@@ -859,5 +859,284 @@ namespace AMWin_RichPresence.Properties {
                 return ResourceManager.GetString("Taskbar_Settings_Title", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to DiscordButton_ListenOnSync.
+        /// </summary>
+        public static string DiscordButton_ListenOnSync {
+            get {
+                return ResourceManager.GetString("DiscordButton_ListenOnSync", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Discord_NextLyricPrefix.
+        /// </summary>
+        public static string Discord_NextLyricPrefix {
+            get {
+                return ResourceManager.GetString("Discord_NextLyricPrefix", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Discord_SongCounterFormat.
+        /// </summary>
+        public static string Discord_SongCounterFormat {
+            get {
+                return ResourceManager.GetString("Discord_SongCounterFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_Buttons_Description.
+        /// </summary>
+        public static string Settings_Discord_Buttons_Description {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Buttons_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_Buttons_SectionTitle.
+        /// </summary>
+        public static string Settings_Discord_Buttons_SectionTitle {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Buttons_SectionTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_Buttons_ShowAppleMusic.
+        /// </summary>
+        public static string Settings_Discord_Buttons_ShowAppleMusic {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Buttons_ShowAppleMusic", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_Buttons_ShowSync.
+        /// </summary>
+        public static string Settings_Discord_Buttons_ShowSync {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Buttons_ShowSync", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_Buttons_SyncUrl.
+        /// </summary>
+        public static string Settings_Discord_Buttons_SyncUrl {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Buttons_SyncUrl", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_Buttons_SyncUrlInvalid.
+        /// </summary>
+        public static string Settings_Discord_Buttons_SyncUrlInvalid {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Buttons_SyncUrlInvalid", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_CustomApp_ClientId.
+        /// </summary>
+        public static string Settings_Discord_CustomApp_ClientId {
+            get {
+                return ResourceManager.GetString("Settings_Discord_CustomApp_ClientId", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_CustomApp_ClientIdInvalid.
+        /// </summary>
+        public static string Settings_Discord_CustomApp_ClientIdInvalid {
+            get {
+                return ResourceManager.GetString("Settings_Discord_CustomApp_ClientIdInvalid", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_CustomApp_ClientId_Description.
+        /// </summary>
+        public static string Settings_Discord_CustomApp_ClientId_Description {
+            get {
+                return ResourceManager.GetString("Settings_Discord_CustomApp_ClientId_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_CustomApp_Keys_Description.
+        /// </summary>
+        public static string Settings_Discord_CustomApp_Keys_Description {
+            get {
+                return ResourceManager.GetString("Settings_Discord_CustomApp_Keys_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_CustomApp_LargeLogoKey.
+        /// </summary>
+        public static string Settings_Discord_CustomApp_LargeLogoKey {
+            get {
+                return ResourceManager.GetString("Settings_Discord_CustomApp_LargeLogoKey", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_CustomApp_PausedIconKey.
+        /// </summary>
+        public static string Settings_Discord_CustomApp_PausedIconKey {
+            get {
+                return ResourceManager.GetString("Settings_Discord_CustomApp_PausedIconKey", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_CustomApp_SectionTitle.
+        /// </summary>
+        public static string Settings_Discord_CustomApp_SectionTitle {
+            get {
+                return ResourceManager.GetString("Settings_Discord_CustomApp_SectionTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_CustomApp_SmallIconKey.
+        /// </summary>
+        public static string Settings_Discord_CustomApp_SmallIconKey {
+            get {
+                return ResourceManager.GetString("Settings_Discord_CustomApp_SmallIconKey", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_Lyrics_Decoration.
+        /// </summary>
+        public static string Settings_Discord_Lyrics_Decoration {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Lyrics_Decoration", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_Lyrics_Decoration_CornerBrackets.
+        /// </summary>
+        public static string Settings_Discord_Lyrics_Decoration_CornerBrackets {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Lyrics_Decoration_CornerBrackets", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_Lyrics_Decoration_CurlyQuotes.
+        /// </summary>
+        public static string Settings_Discord_Lyrics_Decoration_CurlyQuotes {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Lyrics_Decoration_CurlyQuotes", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_Lyrics_Decoration_Description.
+        /// </summary>
+        public static string Settings_Discord_Lyrics_Decoration_Description {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Lyrics_Decoration_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_Lyrics_Decoration_None.
+        /// </summary>
+        public static string Settings_Discord_Lyrics_Decoration_None {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Lyrics_Decoration_None", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_Lyrics_Decoration_NoteBoth.
+        /// </summary>
+        public static string Settings_Discord_Lyrics_Decoration_NoteBoth {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Lyrics_Decoration_NoteBoth", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_Lyrics_Decoration_NotePrefix.
+        /// </summary>
+        public static string Settings_Discord_Lyrics_Decoration_NotePrefix {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Lyrics_Decoration_NotePrefix", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_Lyrics_InterludeWave.
+        /// </summary>
+        public static string Settings_Discord_Lyrics_InterludeWave {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Lyrics_InterludeWave", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_Lyrics_InterludeWave_Description.
+        /// </summary>
+        public static string Settings_Discord_Lyrics_InterludeWave_Description {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Lyrics_InterludeWave_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_Lyrics_NextLyricPreview.
+        /// </summary>
+        public static string Settings_Discord_Lyrics_NextLyricPreview {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Lyrics_NextLyricPreview", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_Lyrics_NextLyricPreview_Description.
+        /// </summary>
+        public static string Settings_Discord_Lyrics_NextLyricPreview_Description {
+            get {
+                return ResourceManager.GetString("Settings_Discord_Lyrics_NextLyricPreview_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_PlayCounter_Description.
+        /// </summary>
+        public static string Settings_Discord_PlayCounter_Description {
+            get {
+                return ResourceManager.GetString("Settings_Discord_PlayCounter_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_PlayCounter_Enable.
+        /// </summary>
+        public static string Settings_Discord_PlayCounter_Enable {
+            get {
+                return ResourceManager.GetString("Settings_Discord_PlayCounter_Enable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Settings_Discord_PlayCounter_SectionTitle.
+        /// </summary>
+        public static string Settings_Discord_PlayCounter_SectionTitle {
+            get {
+                return ResourceManager.GetString("Settings_Discord_PlayCounter_SectionTitle", resourceCulture);
+            }
+        }
     }
 }

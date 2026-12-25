@@ -346,5 +346,137 @@ namespace AMWin_RichPresence.Properties {
                 this["LyricSyncOffset"] = value;
             }
         }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool ShowAppleMusicButton {
+            get {
+                return ((bool)(this["ShowAppleMusicButton"]));
+            }
+            set {
+                this["ShowAppleMusicButton"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool ShowSyncButton {
+            get {
+                return ((bool)(this["ShowSyncButton"]));
+            }
+            set {
+                this["ShowSyncButton"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("https://sync-player-olive.vercel.app")]
+        public string SyncButtonUrl {
+            get {
+                return ((string)(this["SyncButtonUrl"]));
+            }
+            set {
+                this["SyncButtonUrl"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string DiscordClientIdOverride {
+            get {
+                return ((string)(this["DiscordClientIdOverride"]));
+            }
+            set {
+                this["DiscordClientIdOverride"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string CustomLargeLogoKey {
+            get {
+                return ((string)(this["CustomLargeLogoKey"]));
+            }
+            set {
+                this["CustomLargeLogoKey"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string CustomSmallIconKey {
+            get {
+                return ((string)(this["CustomSmallIconKey"]));
+            }
+            set {
+                this["CustomSmallIconKey"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string CustomPausedIconKey {
+            get {
+                return ((string)(this["CustomPausedIconKey"]));
+            }
+            set {
+                this["CustomPausedIconKey"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool EnableInterludeWave {
+            get {
+                return ((bool)(this["EnableInterludeWave"]));
+            }
+            set {
+                this["EnableInterludeWave"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool EnableNextLyricPreview {
+            get {
+                return ((bool)(this["EnableNextLyricPreview"]));
+            }
+            set {
+                this["EnableNextLyricPreview"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool EnablePlayCounter {
+            get {
+                return ((bool)(this["EnablePlayCounter"]));
+            }
+            set {
+                this["EnablePlayCounter"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("1")]
+        public int LyricDecorationStyle {
+            get {
+                return ((int)(this["LyricDecorationStyle"]));
+            }
+            set {
+                this["LyricDecorationStyle"] = value;
+            }
+        }
     }
 }

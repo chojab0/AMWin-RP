@@ -27,6 +27,10 @@ internal class AppleMusicDiscordClient {
     // Snapshot of the presence payload last actually sent to Discord while connected.
     // null means "nothing sent yet" and forces the next SetPresence call to go through.
     PresenceSnapshot? lastSentPresence = null;
+    // Wave animation tick counter (increments per refresh while a lyric intro / instrumental gap is showing).
+    int interludeTicks = 0;
+    // Today's play counter, loaded lazily from play_stats.json.
+    DailyPlayStats? dailyPlayStats = null;
 
     public AppleMusicDiscordClient(
         string discordClientID,
@@ -153,8 +157,8 @@ internal class AppleMusicDiscordClient {
         public StatusDisplayType StatusDisplay { get; init; }
         public bool IsPaused { get; init; }
         public int ButtonCount { get; init; }
-        public string? SongUrl { get; init; }
-        public string? ArtistUrl { get; init; }
+        // Combined label/URL signature of the clickable buttons (changing songs changes the Apple Music link).
+        public string? ButtonsKey { get; init; }
         public DateTime? PlaybackStart { get; init; }
         public DateTime? PlaybackEnd { get; init; }
 
@@ -177,8 +181,7 @@ internal class AppleMusicDiscordClient {
                 && StatusDisplay == other.StatusDisplay
                 && IsPaused == other.IsPaused
                 && ButtonCount == other.ButtonCount
-                && SongUrl == other.SongUrl
-                && ArtistUrl == other.ArtistUrl
+                && ButtonsKey == other.ButtonsKey
                 && TimestampsMatch(PlaybackStart, other.PlaybackStart)
                 && TimestampsMatch(PlaybackEnd, other.PlaybackEnd);
         }
@@ -188,6 +191,14 @@ internal class AppleMusicDiscordClient {
         if (!enabled) {
             return;
         }
+
+        // The RPC client runs with AutoEvents = false, so queued Discord messages (Ready, Close,
+        // presence echoes, ...) are processed on this thread. A DiscordRichPresence 1.6.1 library bug
+        // (Assets.Merge NullReferenceException when Discord echoes a presence that omits one of the
+        // image keys) is therefore caught and logged here instead of killing the RPC reader thread.
+        PumpClientEvents();
+
+        var settings = AMWin_RichPresence.Properties.Settings.Default;
 
         var songName = TrimString(amInfo.SongName);
         var songSubtitle = amInfo.SongSubTitle.Length > maxStringLength ? amInfo.SongSubTitle.Replace(amInfo.SongArtist, GetTrimmedArtistList(amInfo)) : amInfo.SongSubTitle;
@@ -213,21 +224,59 @@ internal class AppleMusicDiscordClient {
             // TODO fix this to account for multibyte unicode characters
             songArtist = songArtist.Substring(0, 60) + "...";
         }
-        // update lyrics
-        if (AMWin_RichPresence.Properties.Settings.Default.EnableSyncLyrics && amInfo.SyncedLyrics != null) {
+
+        // --- synced lyrics: current line, intro / instrumental gap state and the next line ---
+        string currentLyric = string.Empty;
+        string nextLyric = string.Empty;
+        bool hasSyncedLyrics = false;
+        bool lyricIsGap = false;
+        if (settings.EnableSyncLyrics && amInfo.SyncedLyrics != null && amInfo.SyncedLyrics.Count > 0) {
             var currentTime = amInfo.CurrentTime != null ? TimeSpan.FromSeconds((int)amInfo.CurrentTime) : (DateTime.UtcNow - (amInfo.PlaybackStart ?? DateTime.UtcNow));
             // positive offset looks up the lyric line ahead of the playback position so that line is shown earlier
-            var syncOffset = Math.Clamp(AMWin_RichPresence.Properties.Settings.Default.LyricSyncOffset, Constants.MinLyricSyncOffset, Constants.MaxLyricSyncOffset);
+            var syncOffset = Math.Clamp(settings.LyricSyncOffset, Constants.MinLyricSyncOffset, Constants.MaxLyricSyncOffset);
             currentTime += TimeSpan.FromSeconds(syncOffset);
-            songLyrics = LRCLibClient.GetCurrentLyric(amInfo.SyncedLyrics, currentTime);
-        } else {
-            songLyrics = null;
+            var lyricState = LRCLibClient.GetLyricState(amInfo.SyncedLyrics, currentTime, settings.ExtendLyricsLine);
+            currentLyric = lyricState.CurrentLine.Trim();
+            nextLyric = lyricState.NextLine.Trim();
+            lyricIsGap = lyricState.IsGap;
+            hasSyncedLyrics = true;
         }
+        songLyrics = hasSyncedLyrics ? currentLyric : null;
+
+        // --- intro / interlude wave: cycles one frame every InterludeWave.TicksPerFrame refreshes ---
+        bool inGap = hasSyncedLyrics && lyricIsGap;
+        string waveText = string.Empty;
+        if (inGap && settings.EnableInterludeWave) {
+            waveText = InterludeWave.FrameForTick(interludeTicks);
+            interludeTicks++;
+        } else {
+            interludeTicks = 0;
+        }
+
+        // --- today's play counter: only advances when a genuinely new track starts playing ---
+        int todayCount = settings.EnablePlayCounter ? UpdateDailyPlayCount(amInfo) : 0;
+
+        // --- buttons (max 2, validated: label <= 31 UTF-8 bytes, http/https URL <= 512 bytes) ---
+        var buttons = DiscordButtons.Build(
+            settings.ShowAppleMusicButton, amInfo.SongUrl,
+            settings.ShowSyncButton, settings.SyncButtonUrl,
+            amInfo.ArtistUrl,
+            Localisation.DiscordButton_ListenOnAppleMusic,
+            Localisation.DiscordButton_ListenOnSync,
+            Localisation.DiscordButton_ViewArtist);
 
         // pick the subtitle format to show
         var statusDisplay = StatusDisplayType.Details;
         var statusState = songArtist;
-        var lyricInState = false;
+        var decoration = LyricDecorator.FromIndex(settings.LyricDecorationStyle);
+        var artistOrAlbumThirdLine = !string.IsNullOrEmpty(amInfo.SongArtist?.Trim())
+            ? songArtist.TrimEnd('\u0000')
+            : songAlbum.TrimEnd('\u0000');
+        var largeImageText = showAlbumTitle ? songAlbum : "";
+        var nextPreview = (settings.EnableNextLyricPreview && nextLyric.Length > 0)
+            ? string.Format(Localisation.Discord_NextLyricPrefix, nextLyric)
+            : string.Empty;
+
         switch (statusDisplayOptions) {
             case RPStatusDisplayOptions.Artist:
                 statusDisplay = StatusDisplayType.State;
@@ -241,11 +290,13 @@ internal class AppleMusicDiscordClient {
             case RPStatusDisplayOptions.Lyrics:
                 // Discord shows the field picked by StatusDisplayType as the status line ("Listening to <field>").
                 // Put the current lyric line in State so it becomes the status line, with the song name in Details below it.
-                // Without a lyric line to show (lyrics off, no synced lyrics, or an instrumental break) fall back to the song name.
-                if (!string.IsNullOrWhiteSpace(songLyrics)) {
+                // During an intro / instrumental gap the wave takes its place; without either it falls back to the song name.
+                if (hasSyncedLyrics && !inGap && currentLyric.Length > 0) {
                     statusDisplay = StatusDisplayType.State;
-                    statusState = TrimString(songLyrics.Trim());
-                    lyricInState = true;
+                    statusState = currentLyric;
+                } else if (inGap && waveText.Length > 0) {
+                    statusDisplay = StatusDisplayType.State;
+                    statusState = waveText;
                 } else {
                     statusDisplay = StatusDisplayType.Details;
                 }
@@ -254,28 +305,79 @@ internal class AppleMusicDiscordClient {
 
         // Discord draws LargeImageText as a third line under State. When the lyric line is already in
         // State, repeating it here shows the same line twice, so a short line shows the artist (album if
-        // missing) here; a line too wide for one Discord line is wrapped onto this third line instead.
-        var largeImageText = songLyrics ?? (showAlbumTitle ? songAlbum : "");
-        if (lyricInState) {
-            var (firstHalf, secondHalf) = SplitLyricLine(songLyrics!.Trim(), MaxSingleLineLyricWidth);
-            if (secondHalf.Length > 0) {
-                statusState = TrimString(firstHalf);
-                largeImageText = TrimString(secondHalf);
+        // missing) here; a line too wide for one Discord line is wrapped onto this third line instead
+        // (decorated: opening mark on line 1, closing mark on line 2). In the other display modes the
+        // third line carries the lyric itself, and in a gap the wave or the next lyric preview.
+        if (hasSyncedLyrics) {
+            if (statusDisplayOptions == RPStatusDisplayOptions.Lyrics) {
+                if (inGap) {
+                    largeImageText = nextPreview.Length > 0 ? nextPreview : artistOrAlbumThirdLine;
+                } else if (currentLyric.Length > 0) {
+                    var (firstHalf, secondHalf) = SplitLyricLine(currentLyric, MaxSingleLineLyricWidth);
+                    var (firstOut, secondOut) = LyricDecorator.Decorate(decoration, firstHalf, secondHalf);
+                    statusState = firstOut;
+                    largeImageText = secondOut.Length > 0 ? secondOut : artistOrAlbumThirdLine;
+                } else {
+                    largeImageText = artistOrAlbumThirdLine;
+                }
             } else {
-                var artistName = amInfo.SongArtist?.Trim();
-                largeImageText = string.IsNullOrEmpty(artistName)
-                    ? songAlbum.TrimEnd('\u0000')
-                    : songArtist.TrimEnd('\u0000');
+                if (inGap) {
+                    if (waveText.Length > 0) {
+                        largeImageText = waveText;
+                    } else if (nextPreview.Length > 0) {
+                        largeImageText = nextPreview;
+                    }
+                } else if (currentLyric.Length > 0) {
+                    largeImageText = LyricDecorator.DecorateSingle(decoration, currentLyric, DiscordText.MaxFieldBytes);
+                }
             }
         }
 
+        // "오늘 N곡째" appended compactly to the third line when it still fits without truncating anything.
+        if (todayCount > 0) {
+            var counter = string.Format(Localisation.Discord_SongCounterFormat, todayCount);
+            largeImageText = DiscordText.AppendIfItFits(largeImageText, counter, DiscordText.MaxFieldBytes);
+        }
+
+        // Discord measures these fields in UTF-8 bytes (128); never cut a Korean character in half.
+        songName = DiscordText.ClampField(songName, DiscordText.MaxFieldBytes);
+        statusState = DiscordText.ClampField(statusState, DiscordText.MaxFieldBytes);
+        largeImageText = DiscordText.ClampField(largeImageText, DiscordText.MaxFieldBytes);
+
         try {
-            var largeImageKey = (showBigImage ? amInfo.CoverArtUrl : null) ?? Constants.DiscordAppleMusicImageKey ?? "";
-            var smallImageKey = "";
+            // Custom Discord application (optional): a blank Client ID keeps PKBeam's app and its
+            // asset keys. With a custom app the PKBeam keys do not exist, so blank custom keys are
+            // left empty (no broken image key is sent). The paused icon falls back to the small
+            // badge icon so a 3rd upload is optional.
+            var customApp = DiscordText.TryNormalizeClientId(settings.DiscordClientIdOverride, out _);
+            var customLargeLogoKey = DiscordText.SanitizeAssetKey(settings.CustomLargeLogoKey);
+            var customSmallIconKey = DiscordText.SanitizeAssetKey(settings.CustomSmallIconKey);
+            var customPausedIconKey = DiscordText.SanitizeAssetKey(settings.CustomPausedIconKey);
+
+            var largeLogoKey = customLargeLogoKey ?? (customApp ? null : Constants.DiscordAppleMusicImageKey);
+
+            string? coverArtKey = null;
+            if (showBigImage) {
+                coverArtKey = DiscordText.SanitizeAssetKey(amInfo.CoverArtUrl);
+                if (coverArtKey != null && !DiscordText.IsValidHttpUrl(coverArtKey, out _)) coverArtKey = null;
+            }
+            var largeImageKey = coverArtKey ?? largeLogoKey;
+
+            // With PKBeam's app the small slot is either the Apple Music logo (cover art shown) or the
+            // play icon (logo shown). A custom small badge key is used for playing in both cases.
+            string? smallImageKey;
             if (amInfo.IsPaused) {
-                smallImageKey = Constants.DiscordAppleMusicPauseImageKey ?? "";
+                smallImageKey = customPausedIconKey ?? customSmallIconKey ?? (customApp ? null : Constants.DiscordAppleMusicPauseImageKey);
             } else if (showSmallImage) {
-                smallImageKey = ((!showBigImage || amInfo.CoverArtUrl == null) ? Constants.DiscordAppleMusicPlayImageKey : Constants.DiscordAppleMusicImageKey) ?? "";
+                if (customSmallIconKey != null) {
+                    smallImageKey = customSmallIconKey;
+                } else if (customApp) {
+                    smallImageKey = null;
+                } else {
+                    smallImageKey = coverArtKey == null ? Constants.DiscordAppleMusicPlayImageKey : Constants.DiscordAppleMusicImageKey;
+                }
+            } else {
+                smallImageKey = null;
             }
 
             // add timestamps, if they're there
@@ -293,14 +395,13 @@ internal class AppleMusicDiscordClient {
             var snapshot = new PresenceSnapshot {
                 Details = songName,
                 State = statusState,
-                LargeImageKey = largeImageKey,
+                LargeImageKey = largeImageKey ?? string.Empty,
                 LargeImageText = largeImageText,
-                SmallImageKey = smallImageKey,
+                SmallImageKey = smallImageKey ?? string.Empty,
                 StatusDisplay = statusDisplay,
                 IsPaused = amInfo.IsPaused,
-                ButtonCount = (amInfo.SongUrl != null ? 1 : 0) + (amInfo.ArtistUrl != null ? 1 : 0),
-                SongUrl = amInfo.SongUrl,
-                ArtistUrl = amInfo.ArtistUrl,
+                ButtonCount = buttons.Count,
+                ButtonsKey = DiscordButtonSpec.BuildKey(buttons),
                 PlaybackStart = playbackStart,
                 PlaybackEnd = playbackEnd,
             };
@@ -312,37 +413,37 @@ internal class AppleMusicDiscordClient {
                 // Unchanged since the last send: skip SetPresence and don't spam the log.
                 return;
             } else {
+                // Assets is always a fully initialised object: DiscordRichPresence's Assets.Merge
+                // throws on partially filled echoed assets (v1.6.1 bug), so every field is set
+                // explicitly and missing image keys stay null instead of empty strings.
+                var assets = new Assets() {
+                    LargeImageKey = largeImageKey,
+                    LargeImageText = largeImageText.Length > 0 ? largeImageText : null,
+                    SmallImageKey = smallImageKey,
+                    SmallImageText = null,
+                };
+
                 var rp = new RichPresence() {
                     Details = songName,
                     State = statusState,
-                    Assets = new Assets() {
-                        LargeImageKey = largeImageKey,
-                        LargeImageText = largeImageText,
-                        SmallImageKey = smallImageKey,
-                        SmallImageText = ""
-                    },
+                    Assets = assets,
                     Type = ActivityType.Listening,
                     StatusDisplay = statusDisplay,
                 };
 
-                var buttons = new List<Button>();
-
-                if (amInfo.SongUrl != null) {
-                    buttons.Add(new Button() {
-                        Label = Localisation.DiscordButton_ListenOnAppleMusic,
-                        Url = amInfo.SongUrl
-                    });
+                var rpcButtons = new List<Button>();
+                foreach (var spec in buttons) {
+                    var button = TryCreateButton(spec);
+                    if (button != null) {
+                        rpcButtons.Add(button);
+                    }
+                    if (rpcButtons.Count >= DiscordText.MaxButtonCount) {
+                        break;
+                    }
                 }
 
-                if (amInfo.ArtistUrl != null) {
-                    buttons.Add(new Button() {
-                        Label = Localisation.DiscordButton_ViewArtist,
-                        Url = amInfo.ArtistUrl
-                    });
-                }
-
-                if (buttons.Count > 0) {
-                    rp.Buttons = buttons.ToArray();
+                if (rpcButtons.Count > 0) {
+                    rp.Buttons = rpcButtons.ToArray();
                 }
 
                 if (playbackStart != null && playbackEnd != null) {
@@ -360,11 +461,73 @@ internal class AppleMusicDiscordClient {
                 }
             }
 
-            } catch (Exception ex) {
-                logger?.Log($"Couldn't set Discord RP:\n{ex}");
-            }
-
+        } catch (Exception ex) {
+            logger?.Log($"Couldn't set Discord RP:\n{ex}");
+        }
     }
+
+    // Processes Discord IPC messages on the calling thread (the client is created with
+    // AutoEvents = false). DiscordRichPresence 1.6.1 throws a NullReferenceException inside
+    // Assets.Merge when an echoed presence omits one of the image keys; catching it here keeps
+    // the reader thread and the presence updates alive.
+    private void PumpClientEvents() {
+        var c = client;
+        if (c == null) {
+            return;
+        }
+        try {
+            c.Invoke();
+        } catch (Exception ex) {
+            logger?.Log($"Discord RPC message error (ignored): {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    private Button? TryCreateButton(DiscordButtonSpec spec) {
+        try {
+            if (string.IsNullOrWhiteSpace(spec.Label)) {
+                return null;
+            }
+            if (!DiscordText.IsValidHttpUrl(spec.Url, out var url)) {
+                return null;
+            }
+            return new Button() {
+                Label = spec.Label,
+                Url = url
+            };
+        } catch (Exception ex) {
+            // DiscordRPC validates buttons in the setters; never let one bad button abort SetPresence.
+            logger?.Log($"Skipping invalid Discord button \"{spec.Label}\": {ex.Message}");
+            return null;
+        }
+    }
+
+    private static string GetTrackKey(AppleMusicInfo amInfo) {
+        return $"{amInfo.SongName}\u001F{amInfo.SongArtist}\u001F{amInfo.SongSubTitle}";
+    }
+
+    // Loads %LocalAppData%\AMWin-RichPresence\play_stats.json once, resets it at local midnight and
+    // increments it only when a different track starts playing (not while paused, not per tick).
+    private int UpdateDailyPlayCount(AppleMusicInfo amInfo) {
+        try {
+            var stats = dailyPlayStats ?? DailyPlayStatsStore.Load();
+            dailyPlayStats = stats;
+            var now = DateTime.Now;
+            bool changed;
+            if (amInfo.IsPaused) {
+                changed = DailyPlayCounter.RollDay(stats, now);
+            } else {
+                changed = DailyPlayCounter.RegisterPlay(stats, GetTrackKey(amInfo), now);
+            }
+            if (changed) {
+                DailyPlayStatsStore.Save(stats);
+            }
+            return stats.Count;
+        } catch (Exception ex) {
+            logger?.Log($"Could not update the daily play counter: {ex.Message}");
+            return dailyPlayStats?.Count ?? 0;
+        }
+    }
+
     public void Enable() {
         if (enabled) {
             return;
@@ -377,6 +540,7 @@ internal class AppleMusicDiscordClient {
             return;
         }
         enabled = false;
+        interludeTicks = 0;
         client?.ClearPresence();
         DeinitClient();
     }
@@ -392,6 +556,22 @@ internal class AppleMusicDiscordClient {
             InitClient();
         }
     }
+    // Switches to a custom Discord application (Client ID) without restarting the app.
+    public void SetClientId(string newClientId) {
+        var id = DiscordText.TryNormalizeClientId(newClientId, out var normalized)
+            ? normalized
+            : Constants.DiscordClientID;
+        if (discordClientID == id) {
+            return;
+        }
+        discordClientID = id;
+
+        if (enabled) {
+            client?.ClearPresence();
+            DeinitClient();
+            InitClient();
+        }
+    }
     private void InitClient() {
         int pipe = -1;
         if (preferredClient != DiscordClientType.Auto) {
@@ -400,7 +580,9 @@ internal class AppleMusicDiscordClient {
                 pipe = resolved.Value;
             }
         }
-        client = new DiscordRpcClient(discordClientID, pipe: pipe, logger: logger);
+        // AutoEvents is off: queued Discord messages are processed by PumpClientEvents() on our own
+        // thread so a DiscordRichPresence library exception can never kill the RPC reader thread.
+        client = new DiscordRpcClient(discordClientID, pipe: pipe, logger: logger, autoEvents: false);
         // Any connect/disconnect invalidates the snapshot so a reconnect always sends a fresh presence.
         client.OnReady += (_, _) => {
             isConnected = true;

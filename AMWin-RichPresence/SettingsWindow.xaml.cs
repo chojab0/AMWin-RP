@@ -23,6 +23,8 @@ namespace AMWin_RichPresence {
         private bool isLanguageSelectorInitialized;
         private bool isDiscordClientSelectorInitialized;
         private bool isLyricSyncOffsetSliderInitialized;
+        private bool isLyricDecorationInitialized;
+        private bool isFeatureSettingsInitialized;
 
         private bool amRegionValid {
             get { return Constants.ValidAppleMusicRegions.Contains(AppleMusicRegion.Text.ToLower()); }
@@ -44,6 +46,26 @@ namespace AMWin_RichPresence {
             LastfmPassword.Password = GetLastFMPassword();
             UpdateLyricSyncOffsetLabel(Slider_LyricSyncOffset.Value);
             isLyricSyncOffsetSliderInitialized = true;
+
+            // Lyric decoration style dropdown (0 = none, 1 = 「 가사 」, ...)
+            var decorationIndex = Properties.Settings.Default.LyricDecorationStyle;
+            if (decorationIndex < 0 || decorationIndex >= LyricDecorator.StyleCount) {
+                decorationIndex = (int)LyricDecorationStyle.CornerBrackets;
+                Properties.Settings.Default.LyricDecorationStyle = decorationIndex;
+                SaveSettings();
+            }
+            ComboBox_LyricDecorationStyle.SelectedIndex = decorationIndex;
+            isLyricDecorationInitialized = true;
+
+            // Button URL, custom Discord application id and custom asset keys
+            SyncButtonUrl.Text = Properties.Settings.Default.SyncButtonUrl ?? string.Empty;
+            DiscordClientId.Text = Properties.Settings.Default.DiscordClientIdOverride ?? string.Empty;
+            CustomLargeLogoKey.Text = Properties.Settings.Default.CustomLargeLogoKey ?? string.Empty;
+            CustomSmallIconKey.Text = Properties.Settings.Default.CustomSmallIconKey ?? string.Empty;
+            CustomPausedIconKey.Text = Properties.Settings.Default.CustomPausedIconKey ?? string.Empty;
+            UpdateSyncButtonUrlValidationIcon();
+            UpdateDiscordClientIdValidationIcon();
+            isFeatureSettingsInitialized = true;
         }
 
         private void CheckBox_RunOnStartup_Click(object sender, RoutedEventArgs e) {
@@ -207,6 +229,127 @@ namespace AMWin_RichPresence {
         }
 
         private void CheckBox_ExtendLyricsLine_Click(object sender, RoutedEventArgs e) {
+            SaveSettings();
+        }
+
+        private void CheckBox_EnableInterludeWave_Click(object sender, RoutedEventArgs e) {
+            SaveSettings();
+        }
+
+        private void CheckBox_EnableNextLyricPreview_Click(object sender, RoutedEventArgs e) {
+            SaveSettings();
+        }
+
+        private void CheckBox_ShowAppleMusicButton_Click(object sender, RoutedEventArgs e) {
+            SaveSettings();
+        }
+
+        private void CheckBox_ShowSyncButton_Click(object sender, RoutedEventArgs e) {
+            SaveSettings();
+        }
+
+        private void CheckBox_EnablePlayCounter_Click(object sender, RoutedEventArgs e) {
+            SaveSettings();
+        }
+
+        private void ComboBox_LyricDecorationStyle_SelectionChanged(object sender, SelectionChangedEventArgs e) {
+            if (!isLyricDecorationInitialized) {
+                return;
+            }
+            var index = ComboBox_LyricDecorationStyle.SelectedIndex;
+            if (index < 0 || index >= LyricDecorator.StyleCount) {
+                return;
+            }
+            Properties.Settings.Default.LyricDecorationStyle = index;
+            SaveSettings();
+        }
+
+        private void SyncButtonUrl_TextChanged(object sender, TextChangedEventArgs e) {
+            UpdateSyncButtonUrlValidationIcon();
+        }
+
+        private void SyncButtonUrl_LostFocus(object sender, RoutedEventArgs e) {
+            UpdateSyncButtonUrl();
+        }
+
+        private void SyncButtonUrl_KeyDown(object sender, System.Windows.Input.KeyEventArgs e) {
+            if (e.Key == System.Windows.Input.Key.Enter) {
+                UpdateSyncButtonUrl();
+            }
+        }
+
+        private void UpdateSyncButtonUrlValidationIcon() {
+            if (SyncButtonUrlStatusIcon == null) {
+                return;
+            }
+            SyncButtonUrlStatusIcon.Visibility = DiscordText.IsValidHttpUrl(SyncButtonUrl.Text, out _) ? Visibility.Hidden : Visibility.Visible;
+        }
+
+        private void UpdateSyncButtonUrl() {
+            var raw = (SyncButtonUrl.Text ?? string.Empty).Trim();
+            if (DiscordText.IsValidHttpUrl(raw, out var url)) {
+                SyncButtonUrl.Text = url;
+                Properties.Settings.Default.SyncButtonUrl = url;
+            } else {
+                SyncButtonUrl.Text = Properties.Settings.Default.SyncButtonUrl;
+            }
+            SaveSettings();
+            UpdateSyncButtonUrlValidationIcon();
+        }
+
+        private void DiscordClientId_TextChanged(object sender, TextChangedEventArgs e) {
+            UpdateDiscordClientIdValidationIcon();
+        }
+
+        private void DiscordClientId_LostFocus(object sender, RoutedEventArgs e) {
+            UpdateDiscordClientId();
+        }
+
+        private void DiscordClientId_KeyDown(object sender, System.Windows.Input.KeyEventArgs e) {
+            if (e.Key == System.Windows.Input.Key.Enter) {
+                UpdateDiscordClientId();
+            }
+        }
+
+        private void UpdateDiscordClientIdValidationIcon() {
+            if (DiscordClientIdStatusIcon == null) {
+                return;
+            }
+            var raw = (DiscordClientId.Text ?? string.Empty).Trim();
+            var valid = raw.Length == 0 || DiscordText.TryNormalizeClientId(raw, out _);
+            DiscordClientIdStatusIcon.Visibility = valid ? Visibility.Hidden : Visibility.Visible;
+        }
+
+        private void UpdateDiscordClientId() {
+            var raw = (DiscordClientId.Text ?? string.Empty).Trim();
+            string newValue;
+            if (raw.Length == 0) {
+                newValue = string.Empty;
+            } else if (DiscordText.TryNormalizeClientId(raw, out var normalized)) {
+                newValue = normalized;
+                DiscordClientId.Text = normalized;
+            } else {
+                // invalid: revert to the saved value (blank = PKBeam default app)
+                DiscordClientId.Text = Properties.Settings.Default.DiscordClientIdOverride;
+                UpdateDiscordClientIdValidationIcon();
+                return;
+            }
+
+            if (!string.Equals(Properties.Settings.Default.DiscordClientIdOverride, newValue, StringComparison.Ordinal)) {
+                Properties.Settings.Default.DiscordClientIdOverride = newValue;
+                SaveSettings();
+                ((App)Application.Current).UpdateDiscordClientId();
+            }
+            UpdateDiscordClientIdValidationIcon();
+        }
+
+        private void CustomAssetKey_TextChanged(object sender, TextChangedEventArgs e) {
+            if (!isFeatureSettingsInitialized) {
+                return;
+            }
+            Properties.Settings.Default.CustomLargeLogoKey = (CustomLargeLogoKey.Text ?? string.Empty).Trim();
+            Properties.Settings.Default.CustomSmallIconKey = (CustomSmallIconKey.Text ?? string.Empty).Trim();
+            Properties.Settings.Default.CustomPausedIconKey = (CustomPausedIconKey.Text ?? string.Empty).Trim();
             SaveSettings();
         }
 

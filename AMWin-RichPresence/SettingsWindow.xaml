@@ -214,6 +214,141 @@
                                     Margin="10 5 0 10" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
                                     Text="Choose which Discord app receives Rich Presence when you have more than one running."/>
 
+                                <!-- Discord RP settings: Buttons -->
+                                <ui:Card Margin="0 15 0 5">
+                                    <StackPanel>
+                                        <TextBlock
+                                            FontSize="16" FontWeight="SemiBold" Margin="0 0 0 7"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}"
+                                            Text="{x:Static properties:Localisation.Settings_Discord_Buttons_SectionTitle}"/>
+
+                                        <CheckBox
+                                            x:Name="CheckBox_ShowAppleMusicButton"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}"
+                                            IsChecked="{Binding Source={x:Static properties:Settings.Default}, Path=ShowAppleMusicButton, Mode=TwoWay}"
+                                            Click="CheckBox_ShowAppleMusicButton_Click"
+                                            Content="{x:Static properties:Localisation.Settings_Discord_Buttons_ShowAppleMusic}"/>
+
+                                        <CheckBox
+                                            x:Name="CheckBox_ShowSyncButton"
+                                            Margin="0 2 0 0"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}"
+                                            IsChecked="{Binding Source={x:Static properties:Settings.Default}, Path=ShowSyncButton, Mode=TwoWay}"
+                                            Click="CheckBox_ShowSyncButton_Click"
+                                            Content="{x:Static properties:Localisation.Settings_Discord_Buttons_ShowSync}"/>
+
+                                        <StackPanel Orientation="Horizontal" Margin="0 9 0 0"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}">
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                Text="{x:Static properties:Localisation.Settings_Discord_Buttons_SyncUrl}"/>
+                                            <TextBox
+                                                x:Name="SyncButtonUrl"
+                                                Margin="10 0 0 0" Padding="7 5 7 5" Width="330" MaxLength="512"
+                                                TextChanged="SyncButtonUrl_TextChanged"
+                                                LostFocus="SyncButtonUrl_LostFocus"
+                                                KeyDown="SyncButtonUrl_KeyDown"/>
+                                            <StackPanel x:Name="SyncButtonUrlStatusIcon" Orientation="Horizontal">
+                                                <ui:FontIcon Glyph="&#xE783;" FontFamily="Segoe Fluent Icons" Margin="12 4 0 0" FontSize="20"/>
+                                                <TextBlock Margin="5 8 0 0" FontSize="12"
+                                                    Text="{x:Static properties:Localisation.Settings_Discord_Buttons_SyncUrlInvalid}"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <TextBlock
+                                            Margin="0 7 0 0" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}"
+                                            Text="{x:Static properties:Localisation.Settings_Discord_Buttons_Description}"/>
+                                    </StackPanel>
+                                </ui:Card>
+
+                                <!-- Discord RP settings: Today's play counter -->
+                                <ui:Card Margin="0 15 0 5">
+                                    <StackPanel>
+                                        <TextBlock
+                                            FontSize="16" FontWeight="SemiBold" Margin="0 0 0 7"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}"
+                                            Text="{x:Static properties:Localisation.Settings_Discord_PlayCounter_SectionTitle}"/>
+                                        <CheckBox
+                                            x:Name="CheckBox_EnablePlayCounter"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}"
+                                            IsChecked="{Binding Source={x:Static properties:Settings.Default}, Path=EnablePlayCounter, Mode=TwoWay}"
+                                            Click="CheckBox_EnablePlayCounter_Click"
+                                            Content="{x:Static properties:Localisation.Settings_Discord_PlayCounter_Enable}"/>
+                                        <TextBlock
+                                            Margin="40 0 0 0" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}"
+                                            Text="{x:Static properties:Localisation.Settings_Discord_PlayCounter_Description}"/>
+                                    </StackPanel>
+                                </ui:Card>
+
+                                <!-- Discord RP settings: Custom Discord application (optional) -->
+                                <ui:Card Margin="0 15 0 5">
+                                    <StackPanel>
+                                        <TextBlock
+                                            FontSize="16" FontWeight="SemiBold" Margin="0 0 0 7"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}"
+                                            Text="{x:Static properties:Localisation.Settings_Discord_CustomApp_SectionTitle}"/>
+
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}"
+                                            Text="{x:Static properties:Localisation.Settings_Discord_CustomApp_ClientId}"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0 7 0 0"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}">
+                                            <TextBox
+                                                x:Name="DiscordClientId"
+                                                Width="300" Padding="7 5 7 5" MaxLength="32" FontFamily="Cascadia Mono"
+                                                TextChanged="DiscordClientId_TextChanged"
+                                                LostFocus="DiscordClientId_LostFocus"
+                                                KeyDown="DiscordClientId_KeyDown"/>
+                                            <StackPanel x:Name="DiscordClientIdStatusIcon" Orientation="Horizontal">
+                                                <ui:FontIcon Glyph="&#xE783;" FontFamily="Segoe Fluent Icons" Margin="12 4 0 0" FontSize="20"/>
+                                                <TextBlock Margin="5 8 0 0" FontSize="12"
+                                                    Text="{x:Static properties:Localisation.Settings_Discord_CustomApp_ClientIdInvalid}"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <TextBlock
+                                            Margin="0 5 0 10" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}"
+                                            Text="{x:Static properties:Localisation.Settings_Discord_CustomApp_ClientId_Description}"/>
+
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}"
+                                            Text="{x:Static properties:Localisation.Settings_Discord_CustomApp_LargeLogoKey}"/>
+                                        <TextBox
+                                            x:Name="CustomLargeLogoKey" Margin="0 7 0 10" Padding="7 5 7 5" MaxLength="256"
+                                            FontFamily="Cascadia Mono"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}"
+                                            TextChanged="CustomAssetKey_TextChanged"/>
+
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}"
+                                            Text="{x:Static properties:Localisation.Settings_Discord_CustomApp_SmallIconKey}"/>
+                                        <TextBox
+                                            x:Name="CustomSmallIconKey" Margin="0 7 0 10" Padding="7 5 7 5" MaxLength="256"
+                                            FontFamily="Cascadia Mono"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}"
+                                            TextChanged="CustomAssetKey_TextChanged"/>
+
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}"
+                                            Text="{x:Static properties:Localisation.Settings_Discord_CustomApp_PausedIconKey}"/>
+                                        <TextBox
+                                            x:Name="CustomPausedIconKey" Margin="0 7 0 10" Padding="7 5 7 5" MaxLength="256"
+                                            FontFamily="Cascadia Mono"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}"
+                                            TextChanged="CustomAssetKey_TextChanged"/>
+
+                                        <TextBlock
+                                            Margin="0 0 0 0" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableDiscordRP}"
+                                            Text="{x:Static properties:Localisation.Settings_Discord_CustomApp_Keys_Description}"/>
+                                    </StackPanel>
+                                </ui:Card>
+
                                 <!-- Discord RP settings: Lyrics (experimental) -->
                                 <ui:Card Margin="0 15 0 5">
                                     <StackPanel>
@@ -265,6 +400,50 @@
                                             Margin="0 0 0 10" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
                                             IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableSyncLyrics}"
                                             Text="{x:Static properties:Localisation.Settings_Discord_Lyrics_SyncOffset_Description}"/>
+
+                                        <CheckBox
+                                            x:Name="CheckBox_EnableInterludeWave"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableSyncLyrics}"
+                                            IsChecked="{Binding Source={x:Static properties:Settings.Default}, Path=EnableInterludeWave, Mode=TwoWay}"
+                                            Click="CheckBox_EnableInterludeWave_Click"
+                                            Content="{x:Static properties:Localisation.Settings_Discord_Lyrics_InterludeWave}"/>
+                                        <TextBlock
+                                            Margin="40 0 0 10" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableSyncLyrics}"
+                                            Text="{x:Static properties:Localisation.Settings_Discord_Lyrics_InterludeWave_Description}"/>
+
+                                        <CheckBox
+                                            x:Name="CheckBox_EnableNextLyricPreview"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableSyncLyrics}"
+                                            IsChecked="{Binding Source={x:Static properties:Settings.Default}, Path=EnableNextLyricPreview, Mode=TwoWay}"
+                                            Click="CheckBox_EnableNextLyricPreview_Click"
+                                            Content="{x:Static properties:Localisation.Settings_Discord_Lyrics_NextLyricPreview}"/>
+                                        <TextBlock
+                                            Margin="40 0 0 10" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableSyncLyrics}"
+                                            Text="{x:Static properties:Localisation.Settings_Discord_Lyrics_NextLyricPreview_Description}"/>
+
+                                        <StackPanel Orientation="Horizontal" Margin="0 2 0 0"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableSyncLyrics}">
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                Text="{x:Static properties:Localisation.Settings_Discord_Lyrics_Decoration}"/>
+                                            <ComboBox
+                                                x:Name="ComboBox_LyricDecorationStyle"
+                                                Width="170" Margin="10 0 0 0"
+                                                SelectionChanged="ComboBox_LyricDecorationStyle_SelectionChanged">
+                                                <!-- The order of these items matters! (check the enum in PresenceFeatures.cs) -->
+                                                <ComboBoxItem Content="{x:Static properties:Localisation.Settings_Discord_Lyrics_Decoration_None}"/>
+                                                <ComboBoxItem Content="{x:Static properties:Localisation.Settings_Discord_Lyrics_Decoration_CornerBrackets}"/>
+                                                <ComboBoxItem Content="{x:Static properties:Localisation.Settings_Discord_Lyrics_Decoration_CurlyQuotes}"/>
+                                                <ComboBoxItem Content="{x:Static properties:Localisation.Settings_Discord_Lyrics_Decoration_NotePrefix}"/>
+                                                <ComboBoxItem Content="{x:Static properties:Localisation.Settings_Discord_Lyrics_Decoration_NoteBoth}"/>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <TextBlock
+                                            Margin="0 5 0 10" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
+                                            IsEnabled="{Binding IsChecked, ElementName=CheckBox_EnableSyncLyrics}"
+                                            Text="{x:Static properties:Localisation.Settings_Discord_Lyrics_Decoration_Description}"/>
 
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0 12 0 0">
                                             <Button 
