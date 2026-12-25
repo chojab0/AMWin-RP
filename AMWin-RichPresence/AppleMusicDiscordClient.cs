@@ -24,6 +24,9 @@ internal class AppleMusicDiscordClient {
     string? songLyrics = null;
     volatile bool isConnected = false;
     DiscordClientType preferredClient;
+    // Snapshot of the presence payload last actually sent to Discord while connected.
+    // null means "nothing sent yet" and forces the next SetPresence call to go through.
+    PresenceSnapshot? lastSentPresence = null;
 
     public AppleMusicDiscordClient(
         string discordClientID,
@@ -138,6 +141,49 @@ internal class AppleMusicDiscordClient {
         }
     }
 
+    // The fields of the RichPresence payload that matter for change detection. Discord's IPC rate
+    // limit (~5 updates / 20s) is easily spent by App.xaml.cs calling SetPresence every 2s tick,
+    // so an identical payload is suppressed and only real changes reach Discord.
+    private sealed record PresenceSnapshot {
+        public string? Details { get; init; }
+        public string? State { get; init; }
+        public string? LargeImageKey { get; init; }
+        public string? LargeImageText { get; init; }
+        public string? SmallImageKey { get; init; }
+        public StatusDisplayType StatusDisplay { get; init; }
+        public bool IsPaused { get; init; }
+        public int ButtonCount { get; init; }
+        public string? SongUrl { get; init; }
+        public string? ArtistUrl { get; init; }
+        public DateTime? PlaybackStart { get; init; }
+        public DateTime? PlaybackEnd { get; init; }
+
+        // UIA scraping reports the playback position with 1-2s of jitter between ticks, so timestamps
+        // within this tolerance count as unchanged; a real seek moves them far more than 2.5s.
+        private const double TimestampToleranceSeconds = 2.5;
+
+        private static bool TimestampsMatch(DateTime? a, DateTime? b) {
+            if (a == null && b == null) return true;
+            if (a == null || b == null) return false;
+            return Math.Abs((a.Value - b.Value).TotalSeconds) <= TimestampToleranceSeconds;
+        }
+
+        public bool Matches(PresenceSnapshot other) {
+            return Details == other.Details
+                && State == other.State
+                && LargeImageKey == other.LargeImageKey
+                && LargeImageText == other.LargeImageText
+                && SmallImageKey == other.SmallImageKey
+                && StatusDisplay == other.StatusDisplay
+                && IsPaused == other.IsPaused
+                && ButtonCount == other.ButtonCount
+                && SongUrl == other.SongUrl
+                && ArtistUrl == other.ArtistUrl
+                && TimestampsMatch(PlaybackStart, other.PlaybackStart)
+                && TimestampsMatch(PlaybackEnd, other.PlaybackEnd);
+        }
+    }
+
     public void SetPresence(AppleMusicInfo amInfo, bool showSmallImage, bool showBigImage, bool showAlbumTitle) {
         if (!enabled) {
             return;
@@ -224,58 +270,94 @@ internal class AppleMusicDiscordClient {
         }
 
         try {
-            var rp = new RichPresence() {
-                Details = songName,
-                State = statusState,
-                Assets = new Assets() {
-                    LargeImageKey = (showBigImage ? amInfo.CoverArtUrl : null) ?? Constants.DiscordAppleMusicImageKey ?? "",
-                    LargeImageText = largeImageText,
-                    SmallImageKey = "",
-                    SmallImageText = ""
-                },
-                Type = ActivityType.Listening,
-                StatusDisplay = statusDisplay,
-            };
-
-            var buttons = new List<Button>();
-
-            if (amInfo.SongUrl != null) {
-                buttons.Add(new Button() {
-                    Label = Localisation.DiscordButton_ListenOnAppleMusic,
-                    Url = amInfo.SongUrl
-                });
-            }
-
-            if (amInfo.ArtistUrl != null) {
-                buttons.Add(new Button() {
-                    Label = Localisation.DiscordButton_ViewArtist,
-                    Url = amInfo.ArtistUrl
-                });
-            }
-
-            if (buttons.Count > 0) {
-                rp.Buttons = buttons.ToArray();
-            }
-
+            var largeImageKey = (showBigImage ? amInfo.CoverArtUrl : null) ?? Constants.DiscordAppleMusicImageKey ?? "";
+            var smallImageKey = "";
             if (amInfo.IsPaused) {
-                rp.Assets.SmallImageKey = Constants.DiscordAppleMusicPauseImageKey ?? "";
+                smallImageKey = Constants.DiscordAppleMusicPauseImageKey ?? "";
             } else if (showSmallImage) {
-                rp.Assets.SmallImageKey = ((!showBigImage || amInfo.CoverArtUrl == null) ? Constants.DiscordAppleMusicPlayImageKey : Constants.DiscordAppleMusicImageKey) ?? "";
+                smallImageKey = ((!showBigImage || amInfo.CoverArtUrl == null) ? Constants.DiscordAppleMusicPlayImageKey : Constants.DiscordAppleMusicImageKey) ?? "";
             }
 
             // add timestamps, if they're there
+            DateTime? playbackStart = null;
+            DateTime? playbackEnd = null;
             if (!amInfo.IsPaused && amInfo.PlaybackStart != null && amInfo.PlaybackEnd != null) {
-                rp = rp.WithTimestamps(new Timestamps((DateTime)amInfo.PlaybackStart, (DateTime)amInfo.PlaybackEnd));
+                playbackStart = amInfo.PlaybackStart;
+                playbackEnd = amInfo.PlaybackEnd;
             }
 
+            // App.xaml.cs calls SetPresence every RefreshPeriod (2s). Discord's IPC allows only a
+            // handful of updates per 20s, so resending an identical payload would burn that budget
+            // on duplicate ticks and delay real lyric transitions. Compare with the last snapshot
+            // actually handed to Discord and skip the call when nothing changed.
+            var snapshot = new PresenceSnapshot {
+                Details = songName,
+                State = statusState,
+                LargeImageKey = largeImageKey,
+                LargeImageText = largeImageText,
+                SmallImageKey = smallImageKey,
+                StatusDisplay = statusDisplay,
+                IsPaused = amInfo.IsPaused,
+                ButtonCount = (amInfo.SongUrl != null ? 1 : 0) + (amInfo.ArtistUrl != null ? 1 : 0),
+                SongUrl = amInfo.SongUrl,
+                ArtistUrl = amInfo.ArtistUrl,
+                PlaybackStart = playbackStart,
+                PlaybackEnd = playbackEnd,
+            };
+
+            var previous = lastSentPresence;
             if (client == null) {
                 logger?.Log($"Tried to set Discord RP, but no client");
+            } else if (isConnected && previous != null && previous.Matches(snapshot)) {
+                // Unchanged since the last send: skip SetPresence and don't spam the log.
+                return;
             } else {
+                var rp = new RichPresence() {
+                    Details = songName,
+                    State = statusState,
+                    Assets = new Assets() {
+                        LargeImageKey = largeImageKey,
+                        LargeImageText = largeImageText,
+                        SmallImageKey = smallImageKey,
+                        SmallImageText = ""
+                    },
+                    Type = ActivityType.Listening,
+                    StatusDisplay = statusDisplay,
+                };
+
+                var buttons = new List<Button>();
+
+                if (amInfo.SongUrl != null) {
+                    buttons.Add(new Button() {
+                        Label = Localisation.DiscordButton_ListenOnAppleMusic,
+                        Url = amInfo.SongUrl
+                    });
+                }
+
+                if (amInfo.ArtistUrl != null) {
+                    buttons.Add(new Button() {
+                        Label = Localisation.DiscordButton_ViewArtist,
+                        Url = amInfo.ArtistUrl
+                    });
+                }
+
+                if (buttons.Count > 0) {
+                    rp.Buttons = buttons.ToArray();
+                }
+
+                if (playbackStart != null && playbackEnd != null) {
+                    rp = rp.WithTimestamps(new Timestamps(playbackStart.Value, playbackEnd.Value));
+                }
+
                 client.SetPresence(rp);
                 // the IPC pipe can be down while the client keeps retrying, e.g. Discord
                 // restarting, or the pipe dropping along with a dock change
                 var what = isConnected ? "Set" : "Queued (not connected to Discord)";
                 logger?.Log($"{what} Discord RP:\n{amInfo}");
+                // Only remember it as sent while connected; a queued presence must be sent again.
+                if (isConnected) {
+                    lastSentPresence = snapshot;
+                }
             }
 
             } catch (Exception ex) {
@@ -319,13 +401,24 @@ internal class AppleMusicDiscordClient {
             }
         }
         client = new DiscordRpcClient(discordClientID, pipe: pipe, logger: logger);
-        client.OnReady += (_, _) => isConnected = true;
-        client.OnConnectionFailed += (_, _) => isConnected = false;
-        client.OnClose += (_, _) => isConnected = false;
+        // Any connect/disconnect invalidates the snapshot so a reconnect always sends a fresh presence.
+        client.OnReady += (_, _) => {
+            isConnected = true;
+            lastSentPresence = null;
+        };
+        client.OnConnectionFailed += (_, _) => {
+            isConnected = false;
+            lastSentPresence = null;
+        };
+        client.OnClose += (_, _) => {
+            isConnected = false;
+            lastSentPresence = null;
+        };
         client.Initialize();
     }
     private void DeinitClient() {
         isConnected = false;
+        lastSentPresence = null;
         if (client != null) {
             client.Deinitialize();
             client.Dispose();
